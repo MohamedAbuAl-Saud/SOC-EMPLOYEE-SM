@@ -4,7 +4,7 @@ The monitor sits in the request path of the site it protects. Everything it does
 
 This document says what the engine does about each of those, what was tested, and what is still a limit. Every claim below is backed by a test in `tests/test_security.py` or by a measurement you can repeat with the commands in the last section.
 
-Version 1.1.0.
+Version 1.1.1.
 
 ---
 
