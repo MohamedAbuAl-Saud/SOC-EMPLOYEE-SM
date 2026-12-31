@@ -2,7 +2,7 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 services:
   monitor:
-    image: soc-employee-sm:1.1.0
+    image: soc-employee-sm:1.1.1
     build: ..
     restart: unless-stopped
     env_file:
