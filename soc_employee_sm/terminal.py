@@ -5,10 +5,11 @@ import sys
 import time
 from pathlib import Path
 
-from . import attack, settings_registry, texts
+from . import attack, settings_registry, setup, texts
 from .config import load_settings
 from .live_settings import LiveSettings, coerce
 from .storage import Store
+from .version import VERSION
 
 VIEWS = ("Incidents", "Events", "Sources", "Settings")
 MIN_ROWS = 18
@@ -30,7 +31,7 @@ def open_store(directory):
 def apply_stored(settings, store):
     changes = {}
     for name, value in store.settings_overrides().items():
-        if name in settings_registry.editable():
+        if name in settings_registry.editable() and name not in settings_registry.ENV_NAMES:
             try:
                 changes[name] = coerce(name, value)
             except (ValueError, TypeError):
@@ -91,11 +92,19 @@ def set_state(store, incident_id, state, actor="terminal"):
     return True
 
 
-def change_setting(store, settings, name, value, actor="terminal"):
+def change_setting(store, settings, name, value, actor="terminal", env_path=""):
     if name not in settings_registry.editable():
         raise ValueError("unknown setting %s" % name)
-    clean = coerce(name, value)
-    store.set_setting(name, value, actor)
+    if name in settings_registry.ENV_NAMES:
+        if not env_path:
+            raise ValueError("this installation has no .env file, so %s can only be changed there" % name)
+        stored = setup.check(name, value)
+        clean = coerce(name, stored)
+        setup.write_values(env_path, {settings_registry.ENV_NAMES[name]: _env_text(clean)})
+        store.clear_setting(name)
+    else:
+        clean = coerce(name, value)
+        store.set_setting(name, value, actor)
     settings.update(**{name: clean})
     store.add_audit({
         "ts": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
@@ -106,6 +115,12 @@ def change_setting(store, settings, name, value, actor="terminal"):
         "ip": "",
     })
     return clean
+
+
+def _env_text(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
 
 
 def plain_snapshot(settings, store):
@@ -166,9 +181,10 @@ class TextCanvas:
 
 
 class Screen:
-    def __init__(self, settings, store):
+    def __init__(self, settings, store, env_path=""):
         self.settings = settings
         self.store = store
+        self.env_path = env_path
         self.view = 0
         self.cursor = {name: 0 for name in VIEWS}
         self.state = "open"
@@ -256,7 +272,7 @@ class Screen:
         self.editing = None
         self.buffer = ""
         try:
-            change_setting(self.store, self.settings, name, value)
+            change_setting(self.store, self.settings, name, value, env_path=self.env_path)
             self.message = "%s saved." % name
         except (ValueError, TypeError) as problem:
             self.message = "Not saved: %s" % problem
@@ -268,7 +284,7 @@ class Screen:
             stdscr.addnstr(0, 0, "Terminal too small: %dx%d, need %dx%d. Resize, or run soc-employee-sm status." % (columns, rows, MIN_COLUMNS, MIN_ROWS), columns - 1)
             stdscr.refresh()
             return
-        title = " SOC-EMPLOYEE-SM  v1.1.0  |  %s " % self.settings.upstream_url
+        title = " SOC-EMPLOYEE-SM  v%s  |  %s " % (VERSION, self.settings.upstream_url)
         stdscr.addnstr(0, 0, title.ljust(columns - 1), columns - 1, curses_attr("A_REVERSE"))
         tabs = "  ".join(("[%d] %s" % (position + 1, name) if position == self.view else " %d  %s " % (position + 1, name)) for position, name in enumerate(VIEWS))
         stdscr.addnstr(1, 0, tabs, columns - 1)
@@ -332,7 +348,7 @@ class Screen:
             marker = ">" if start + offset == self.cursor["Settings"] else " "
             value = getattr(self.settings, name, "")
             if kind == "secret":
-                value = "saved" if value else "not set"
+                value = setup.mask(value, name)
             stdscr.addnstr(3 + offset, 0, "%s %-34s %s" % (marker, label[:34], str(value)[: max(8, columns - 40)]), columns - 1)
 
 
@@ -348,8 +364,8 @@ def curses_key_enter():
     return curses.KEY_ENTER
 
 
-def render_frame(settings, store, view=0, rows=34, columns=140):
-    screen = Screen(settings, store)
+def render_frame(settings, store, view=0, rows=34, columns=140, env_path=""):
+    screen = Screen(settings, store, env_path)
     screen.view = view
     canvas = TextCanvas(rows, columns)
     screen.draw(canvas)
@@ -369,15 +385,16 @@ def main(argv=None):
     except Exception as problem:
         print("Cannot open the installation at %s: %s" % (args.dir, problem), file=sys.stderr)
         return 1
+    env_path = str(Path(args.dir) / ".env")
     if args.frame:
         rows, _, columns = args.size.partition("x")
-        print(render_frame(settings, store, args.view, int(rows), int(columns)))
+        print(render_frame(settings, store, args.view, int(rows), int(columns), env_path))
         return 0
     if args.once or not sys.stdout.isatty():
         print(plain_snapshot(settings, store))
         return 0
     try:
-        Screen(settings, store).run()
+        Screen(settings, store, env_path).run()
     except Exception as problem:
         print("The terminal interface could not start (%s). Here is a snapshot instead." % problem, file=sys.stderr)
         print(plain_snapshot(settings, store))

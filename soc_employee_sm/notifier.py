@@ -31,6 +31,17 @@ class TelegramTransport:
         return payload.get("result", {})
 
 
+class NullTransport:
+    def send(self, text):
+        raise RuntimeError("telegram is disabled")
+
+
+def build_transport(settings):
+    if not settings.telegram_enabled or not settings.telegram_bot_token or not settings.telegram_chat_id:
+        return NullTransport()
+    return TelegramTransport(settings.telegram_api_base, settings.telegram_bot_token, settings.telegram_chat_id)
+
+
 class FakeTransport:
     def __init__(self, fail_times=0):
         self.messages = []

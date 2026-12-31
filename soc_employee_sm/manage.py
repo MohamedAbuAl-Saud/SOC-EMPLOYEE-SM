@@ -7,8 +7,12 @@ import sys
 import time
 from pathlib import Path
 
+from . import settings_registry, setup
 from .accounts import hash_password
+from .config import load_settings
+from .live_settings import LiveSettings
 from .storage import Store
+from .terminal import apply_stored
 
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{2,39}$")
 RESERVED = {"static", "admin", "health", "login", "logout", "report", "incidents", "incident", "event", "api", "favicon.ico"}
@@ -123,6 +127,65 @@ def change_path(install_dir, new_path=None):
     return path
 
 
+def current_settings(install_dir):
+    env_file = Path(install_dir) / ".env"
+    settings = LiveSettings(load_settings(str(env_file)))
+    values = read_env(env_file)
+    database = database_file(install_dir, values)
+    if database.exists():
+        apply_stored(settings, Store(str(database)))
+    return settings, env_file
+
+
+def show_settings(install_dir):
+    settings, env_file = current_settings(install_dir)
+    print("SOC-EMPLOYEE-SM settings, read from %s and the database" % env_file)
+    for group in settings_registry.groups():
+        print("")
+        print(group["title"])
+        for name, label, kind, _choices, _help in group["fields"]:
+            value = getattr(settings, name, "")
+            shown = ("on" if value else "off") if kind == "bool" else setup.mask(value, name)
+            marker = "  .env" if name in settings_registry.ENV_NAMES else ""
+            print("  %-30s %s%s" % (name, shown, marker))
+    print("")
+    print("On the server only")
+    for env_name, attribute, note in settings_registry.SERVER_ONLY:
+        print("  %-30s %s" % (env_name, setup.mask(getattr(settings, attribute, ""), attribute)))
+    print("")
+    print("Change one with: soc-employee-sm settings UPSTREAM_URL=https://example.com")
+    print("Answer everything again with: soc-employee-sm setup")
+    return settings
+
+
+def change_settings(install_dir, pairs):
+    env_file = Path(install_dir) / ".env"
+    if not env_file.exists():
+        raise SystemExit("No .env in %s." % install_dir)
+    changes = {}
+    for pair in pairs:
+        name, _, value = pair.partition("=")
+        attribute = attribute_for(name.strip())
+        if attribute is None:
+            raise SystemExit("%s is not one of the settings this command changes. Run soc-employee-sm settings to see the list." % name.strip())
+        changes[settings_registry.ENV_NAMES[attribute]] = setup.check(attribute, value)
+    setup.write_values(env_file, changes)
+    for env_name, value in changes.items():
+        print("  %-24s %s" % (env_name, setup.mask(value, env_name)))
+    print("")
+    print("Saved to %s. The monitor reads the file when it starts, so restart it to load this." % env_file)
+    return changes
+
+
+def attribute_for(name):
+    if name in settings_registry.ENV_NAMES:
+        return name
+    for attribute, env_name in settings_registry.ENV_NAMES.items():
+        if env_name == name:
+            return attribute
+    return None
+
+
 def status(install_dir):
     env_file = Path(install_dir) / ".env"
     values = read_env(env_file)
@@ -158,6 +221,9 @@ def main(argv=None):
     path = commands.add_parser("path", help="show or change the console path")
     path.add_argument("value", nargs="?", default=None, help="new path, without the leading slash")
     commands.add_parser("status", help="show the current setup")
+    commands.add_parser("setup", help="answer the setup questions again")
+    settings_command = commands.add_parser("settings", help="print every setting, or change one with NAME=VALUE")
+    settings_command.add_argument("values", nargs="*", help="NAME=VALUE pairs, for example UPSTREAM_URL=https://example.com")
     block = commands.add_parser("unblock", help="lift a block on one address")
     block.add_argument("ip")
     args = parser.parse_args(argv)
@@ -168,6 +234,15 @@ def main(argv=None):
         return 0
     if args.command == "status":
         status(args.dir)
+        return 0
+    if args.command == "setup":
+        setup.run_wizard(str(Path(args.dir) / ".env"))
+        return 0
+    if args.command == "settings":
+        if args.values:
+            change_settings(args.dir, args.values)
+        else:
+            show_settings(args.dir)
         return 0
     if args.command == "unblock":
         return 0 if unblock(args.dir, args.ip) else 1

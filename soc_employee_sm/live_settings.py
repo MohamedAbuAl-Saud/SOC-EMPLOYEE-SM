@@ -3,8 +3,11 @@
 from dataclasses import replace, fields
 
 from . import settings_registry
+from .analysis import Analyst
+from .notifier import build_transport
 
 EDITABLE = settings_registry.editable()
+IN_ENV = settings_registry.ENV_NAMES
 
 
 def coerce(name, value):
@@ -15,8 +18,6 @@ def coerce(name, value):
         return int(str(value).strip())
     if kind == "float":
         return float(str(value).strip())
-    if kind == "secret":
-        return str(value).strip()
     return str(value).strip()
 
 
@@ -43,28 +44,47 @@ class LiveSettings:
 
 
 def apply_overrides(context):
-    overrides = context.store.settings_overrides()
+    stored = context.store.settings_overrides()
     changes = {}
-    for name, value in overrides.items():
-        if name in EDITABLE:
+    for name, value in stored.items():
+        if name not in EDITABLE or name in IN_ENV:
+            continue
+        try:
             changes[name] = coerce(name, value)
+        except (ValueError, TypeError):
+            continue
     if changes:
         context.settings.update(**changes)
     settings = context.settings
     context.guard.refresh()
     context.throttle.cooldown_seconds = settings.rule_cooldown_seconds
+    context.throttle.max_per_hour = settings.alert_max_per_hour
     context.notifier.min_severity = settings.alert_min_severity
     context.notifier.enabled = settings.telegram_enabled
+    retarget(context, settings)
+    refresh_analyst(context, settings)
     for name in ("health", "logwatch", "packets"):
         component = getattr(context, name, None)
         if component is not None and hasattr(component, "refresh"):
             component.refresh(settings)
     if getattr(context, "policy", None) is not None:
         context.policy.refresh()
-    if context.analyst.available() != bool(settings.ai_enabled and settings.gemini_api_key):
-        from .analysis import Analyst
-
-        fresh = Analyst(settings)
-        context.analyst = fresh
-        context.notifier.analyst = fresh
     return changes
+
+
+def retarget(context, settings):
+    signature = (settings.telegram_api_base, settings.telegram_bot_token, settings.telegram_chat_id, bool(settings.telegram_enabled))
+    if context.transport_signature == signature:
+        return
+    context.notifier.transport = build_transport(settings)
+    context.transport_signature = signature
+
+
+def refresh_analyst(context, settings):
+    signature = (bool(settings.ai_enabled), settings.gemini_api_key, settings.gemini_model)
+    if context.analyst_signature == signature:
+        return
+    fresh = Analyst(settings)
+    context.analyst = fresh
+    context.notifier.analyst = fresh
+    context.analyst_signature = signature

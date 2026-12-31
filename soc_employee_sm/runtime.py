@@ -27,6 +27,7 @@ class Housekeeper:
     def _loop(self):
         while not self._stop.is_set():
             self.context.store.auto_close(self.context.settings.auto_close_minutes)
+            self.context.store.prune_retention(self.context.settings.log_retention_days)
             self.context.store.expire_blocks()
             self.context.guard.prune()
             self._stop.wait(self.interval_seconds)

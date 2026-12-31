@@ -1,12 +1,13 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import hashlib
 import hmac
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
-from . import attack, requirements, rulebook, texts
+from . import attack, requirements, rulebook, settings_registry, setup, texts
 from .accounts import PERMISSIONS, ROLES, allowed
-from .live_settings import EDITABLE, apply_overrides, coerce
+from .live_settings import apply_overrides, coerce
 from .requestinfo import client_ip
 
 blueprint = Blueprint("admin", __name__)
@@ -27,6 +28,18 @@ def require_owner():
         abort(403)
 
 
+def marker(settings):
+    material = "%s|%s" % (settings.admin_password, settings.secret_key)
+    return hashlib.sha256(material.encode("utf-8", "ignore")).hexdigest()
+
+
+def unlocked():
+    settings = context().settings
+    if not settings.admin_password:
+        return False
+    return hmac.compare_digest(session.get("admin_marker", ""), marker(settings))
+
+
 @blueprint.before_request
 def guard():
     if not session.get("username"):
@@ -38,7 +51,35 @@ def guard():
         sent = request.form.get("csrf", "") or request.headers.get("X-CSRF-Token", "")
         if not token or not sent or not hmac.compare_digest(sent, token):
             abort(400)
+    if request.endpoint == "admin.unlock":
+        return None
+    if not unlocked():
+        return redirect(url_for("admin.unlock", next=request.path))
     return None
+
+
+@blueprint.route("/unlock", methods=["GET", "POST"])
+def unlock():
+    settings = context().settings
+    target = request.values.get("next") or url_for("admin.settings")
+    if not target.startswith("/") or target.startswith("//"):
+        target = url_for("admin.settings")
+    error = None
+    if request.method == "POST":
+        attempts = int(session.get("admin_attempts", 0)) + 1
+        session["admin_attempts"] = attempts
+        sent = request.form.get("admin_password", "")
+        if settings.admin_password and hmac.compare_digest(sent, settings.admin_password):
+            session["admin_marker"] = marker(settings)
+            session["admin_attempts"] = 0
+            context().audit.record(session.get("username"), "admin.unlock", "admin", "admin password accepted", client_ip(settings))
+            return redirect(target)
+        context().audit.record(session.get("username"), "admin.unlock.failed", "admin", "wrong admin password, attempt %d" % attempts, client_ip(settings))
+        error = "That is not the admin password."
+        if attempts >= 5:
+            session.clear()
+            return redirect(url_for("dashboard.login"))
+    return render_template("admin_unlock.html", error=error, next=target, configured=bool(settings.admin_password))
 
 
 @blueprint.route("/")
@@ -244,73 +285,107 @@ def rule_preview():
 
 @blueprint.route("/settings", methods=["GET", "POST"])
 def settings():
-    from . import settings_registry
-
     error = None
-    saved = []
     if request.method == "POST":
-        changes = {}
+        core = {}
+        live = {}
         try:
-            for name, _label, kind, _choices, _help in settings_registry.fields():
-                if name not in request.form and kind != "bool":
-                    continue
-                if kind == "secret":
-                    entered = request.form.get(name, "").strip()
-                    if entered:
-                        changes[name] = entered
-                    continue
-                if kind == "bool":
-                    changes[name] = "true" if request.form.get(name) == "1" else "false"
+            for name, value in _entered().items():
+                if name in settings_registry.ENV_NAMES:
+                    core[name] = coerce(name, setup.check(name, value))
                 else:
-                    changes[name] = request.form.get(name, "")
-            for name, value in changes.items():
-                coerce(name, value)
-        except (ValueError, TypeError) as problem:
-            error = "One of the values is not valid: %s" % problem
-        if not error:
-            try:
-                context().settings.update(**{name: coerce(name, value) for name, value in changes.items()})
-                for name, value in changes.items():
-                    context().store.set_setting(name, value, session.get("username"))
-                    saved.append(name)
-                apply_overrides(context())
-                context().audit.record(
-                    session.get("username"),
-                    "settings.update",
-                    "settings",
-                    ", ".join(sorted(saved)),
-                    client_ip(context().settings),
+                    live[name] = coerce(name, value)
+            if core and not context().env_path:
+                raise ValueError(
+                    "This console was started without an .env file, so %s can only be changed in the file."
+                    % ", ".join(settings_registry.ENV_NAMES[name] for name in sorted(core))
                 )
-                flash("%d settings saved and live. No restart needed." % len(saved))
-                return redirect(url_for("admin.settings"))
-            except (ValueError, TypeError) as problem:
-                error = str(problem)
-    live = context().settings
+            context().settings.update(**live, **core)
+            if core:
+                setup.write_values(context().env_path, {settings_registry.ENV_NAMES[name]: _stored(core[name]) for name in core})
+                for name in core:
+                    context().store.clear_setting(name)
+            for name, value in live.items():
+                context().store.set_setting(name, _stored(value), session.get("username"))
+            apply_overrides(context())
+            if "admin_password" in core:
+                session["admin_marker"] = marker(context().settings)
+            context().audit.record(
+                session.get("username"),
+                "settings.update",
+                "settings",
+                _detail(core, live),
+                client_ip(context().settings),
+            )
+            flash(_saved(core, live, context()))
+            return redirect(url_for("admin.settings"))
+        except (ValueError, TypeError, OSError) as problem:
+            error = str(problem)
+    live_settings = context().settings
     return render_template(
         "admin_settings.html",
         groups=settings_registry.groups(),
-        values={field[0]: getattr(live, field[0]) for field in settings_registry.fields()},
+        values={field[0]: getattr(live_settings, field[0]) for field in settings_registry.fields()},
         secrets={name for name, _label, kind, _choices, _help in settings_registry.fields() if kind == "secret"},
-        secret_set={name: bool(getattr(live, name, "")) for name, _label, kind, _choices, _help in settings_registry.fields() if kind == "secret"},
+        secret_values={
+            name: setup.mask(getattr(live_settings, name, ""), name)
+            for name, _label, kind, _choices, _help in settings_registry.fields()
+            if kind == "secret"
+        },
+        env_names=settings_registry.ENV_NAMES,
         overrides=context().store.settings_overrides(),
         server_only=[
-            {"name": name, "label": attribute, "note": note, "value": _mask(getattr(live, attribute, ""), attribute)}
+            {"name": name, "label": attribute, "note": note, "value": setup.mask(getattr(live_settings, attribute, ""), attribute)}
             for name, attribute, note in settings_registry.SERVER_ONLY
         ],
+        restart=setup.restart_pending(live_settings, context().startup),
         error=error,
     )
 
 
-def _mask(value, name=""):
-    text = str(value or "")
-    if not text:
-        return "not set"
-    secret = any(word in name for word in ("secret", "token", "key", "password"))
-    if not secret:
-        return text
-    if len(text) <= 6:
-        return "set"
-    return text[:3] + "..." + text[-2:]
+def _entered():
+    values = {}
+    for name, _label, kind, _choices, _help in settings_registry.fields():
+        if name not in request.form and kind != "bool":
+            continue
+        if kind == "secret":
+            entered = request.form.get(name, "").strip()
+            if entered:
+                values[name] = entered
+            continue
+        if kind == "bool":
+            values[name] = "true" if request.form.get(name) == "1" else "false"
+        else:
+            values[name] = request.form.get(name, "").strip()
+    return values
+
+
+def _stored(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _detail(core, live):
+    parts = []
+    if core:
+        parts.append("in .env: " + ", ".join(settings_registry.ENV_NAMES[name] for name in sorted(core)))
+    if live:
+        parts.append("applied live: " + ", ".join(sorted(live)))
+    return "; ".join(parts)
+
+
+def _saved(core, live, context_object):
+    parts = []
+    if live:
+        parts.append("%d applied immediately" % len(live))
+    if core:
+        parts.append("%d written to .env" % len(core))
+    message = "Saved: %s." % ", ".join(parts) if parts else "Nothing was changed."
+    pending = setup.restart_pending(context_object.settings, context_object.startup)
+    if pending:
+        message += " Restart the monitor for %s to take effect." % ", ".join(pending)
+    return message
 
 
 @blueprint.route("/blocks", methods=["GET", "POST"])

@@ -1,7 +1,7 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from flask import Flask, Response, abort, g, render_template, request, session
@@ -24,7 +24,7 @@ from .geoip import Resolver
 from .health import HealthMonitor
 from .live_settings import LiveSettings, apply_overrides
 from .logwatch import LogWatcher
-from .notifier import Notifier, TelegramTransport
+from .notifier import Notifier, build_transport
 from .packets import PacketWatcher
 from .pipeline import record
 from .proxy import Proxy, UpstreamFailure
@@ -35,11 +35,6 @@ from .throttle import AlertThrottle
 from .version import VERSION
 
 PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
-
-
-class NullTransport:
-    def send(self, text):
-        raise RuntimeError("telegram is disabled")
 
 
 @dataclass
@@ -68,6 +63,10 @@ class Context:
     policy: object = None
     started_at: float = 0.0
     requests_seen: int = 0
+    env_path: str = ""
+    startup: dict = field(default_factory=dict)
+    transport_signature: tuple = ()
+    analyst_signature: tuple = ()
 
     def uptime(self):
         if not self.started_at:
@@ -75,17 +74,13 @@ class Context:
         return int(time.time() - self.started_at)
 
 
-def create_app(settings=None, rules=None, store=None, transport=None, clock=time.time):
+def create_app(settings=None, rules=None, store=None, transport=None, clock=time.time, env_path=""):
     settings = LiveSettings(settings or load_settings())
     rule_list = rules if rules is not None else rule_loader.load_rules(settings.rules_dir)
     store = store or Store(settings.database_path)
-    throttle = AlertThrottle(settings.rule_cooldown_seconds, clock)
+    throttle = AlertThrottle(settings.rule_cooldown_seconds, clock, max_per_hour=settings.alert_max_per_hour)
     if transport is None:
-        transport = (
-            TelegramTransport(settings.telegram_api_base, settings.telegram_bot_token, settings.telegram_chat_id)
-            if settings.telegram_enabled
-            else NullTransport()
-        )
+        transport = build_transport(settings)
     policy = AlertPolicy(store, settings)
     policy.refresh()
     analyst = Analyst(settings)
@@ -121,6 +116,10 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
         rules=rule_loader.rule_index(rule_list),
         prefix=settings.dashboard_path,
         started_at=time.time(),
+        env_path=env_path,
+        startup=settings.as_dict(),
+        transport_signature=(settings.telegram_api_base, settings.telegram_bot_token, settings.telegram_chat_id, bool(settings.telegram_enabled)),
+        analyst_signature=(bool(settings.ai_enabled), settings.gemini_api_key, settings.gemini_model),
     )
     context.policy = policy
     context.console_guard = ConsoleGuard(settings, context.blocklist, context.audit, clock)
@@ -183,6 +182,8 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
         g.soc_employee_sm_ip = client_ip(settings)
         context.requests_seen += 1
         if is_dashboard(settings, request.path):
+            return None
+        if settings.is_exempt(g.soc_employee_sm_ip):
             return None
         if context.console_guard.blocked(g.soc_employee_sm_ip) or context.blocklist.is_blocked(g.soc_employee_sm_ip):
             return Response(render_template("blocked.html", rule="this address is blocked after repeated confirmed incidents", moment=time.strftime("%Y-%m-%d %H:%M:%S %Z"), prefix=settings.dashboard_path), status=settings.block_status, mimetype="text/html")

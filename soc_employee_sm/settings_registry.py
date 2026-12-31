@@ -2,12 +2,36 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 GROUPS = (
     {
+        "title": "Connection and access",
+        "note": "The values the first-run setup asks for. They are stored in .env, so the file, the terminal and this page all change the same thing.",
+        "fields": (
+            ("upstream_url", "Site to protect", "text", None, "The address the monitor forwards to. Applies immediately."),
+            ("port", "Monitor port", "int", None, "The port the monitor listens on. Needs a restart."),
+            ("dashboard_path", "Console path", "text", None, "The address of this console. Needs a restart, then open the new one."),
+            ("admin_password", "Admin password", "secret", None, "Asked for before this admin section opens. The current one is masked. Leave it blank to keep it."),
+            ("telegram_enabled", "Telegram alerts", "bool", None, "Send alerts to the chat. Applies immediately."),
+            ("telegram_bot_token", "Telegram bot token", "secret", None, "From @BotFather. Masked here and never printed in full. Leave it blank to keep it."),
+            ("telegram_chat_id", "Telegram chat id", "text", None, "The chat that receives the alerts. Applies immediately."),
+            ("gemini_api_key", "Gemini API key", "secret", None, "A free key from aistudio.google.com/apikey. It writes the AI explanation on every alert and incident. Masked here."),
+        ),
+    },
+    {
+        "title": "Alert volume and retention",
+        "note": "How much can reach the Telegram chat, and how long evidence is kept. These live in .env too.",
+        "fields": (
+            ("alert_max_per_hour", "Alerts per hour ceiling", "int", None, "The most messages the monitor sends in any hour, so a flood cannot get the bot throttled. Everything above it is counted, not sent."),
+            ("rule_cooldown_seconds", "Repeat cooldown (seconds)", "int", None, "How long one rule stays quiet after it alerts, so a burst is one message with a count."),
+            ("exempt_ips", "Exempt addresses", "text", None, "Comma separated addresses or ranges, for example 203.0.113.4,10.0.0.0/8. They are forwarded untouched: no rules, no alerts, no blocks."),
+            ("log_retention_days", "Keep events (days)", "int", None, "Closed incidents and their events older than this are pruned. Open incidents are never deleted. 0 keeps everything."),
+            ("timezone", "Timezone", "text", None, "For example Africa/Cairo. Sets the clock of the digest and the console. Needs a restart."),
+        ),
+    },
+    {
         "title": "Detection and response",
         "note": "What counts as an alert, and what the monitor does when it sees one.",
         "fields": (
             ("mode", "Mode", "choice", ("alert", "block"), "alert records everything and forwards it. block answers the request with the block status instead."),
             ("alert_min_severity", "Alert from severity", "choice", ("low", "medium", "high", "critical"), "Anything at or above this severity raises an alert."),
-            ("rule_cooldown_seconds", "Alert cooldown (seconds)", "int", None, "How long one incident stays quiet after an alert, so a burst does not send fifty messages."),
             ("incident_window_minutes", "Incident window (minutes)", "int", None, "How long the same rule and source keep collecting into one incident."),
             ("auto_close_minutes", "Auto-close low-confidence incidents (minutes)", "int", None, "Incidents that never clear the alert bar are marked handled after this long. They are never deleted."),
             ("block_status", "Block response status", "int", None, "The HTTP status returned when a request is blocked."),
@@ -67,8 +91,7 @@ GROUPS = (
         "title": "Analysis and reporting",
         "note": "The analyst team, the daily digest and the country lookup.",
         "fields": (
-            ("ai_enabled", "AI analysis", "bool", None, "Adds the model reading to alerts and incidents."),
-            ("gemini_api_key", "Gemini API key", "secret", None, "A free key from Google AI Studio (aistudio.google.com/apikey). Stored with the other settings and masked here once saved. Leave it blank to keep the current key."),
+            ("ai_enabled", "AI analysis", "bool", None, "Adds the model reading to alerts and incidents. It needs the Gemini key above."),
             ("gemini_model", "Model", "text", None, "The Gemini model name."),
             ("ai_timeout_seconds", "Model timeout (seconds)", "float", None, "How long the monitor waits before it falls back to the rule text."),
             ("ai_max_calls_per_hour", "Model calls per hour", "int", None, "A hard cap, so a busy day cannot run up a bill."),
@@ -80,9 +103,8 @@ GROUPS = (
     },
     {
         "title": "Service",
-        "note": "How the monitor talks to the site and how much it keeps in a request.",
+        "note": "How much the monitor keeps in one request.",
         "fields": (
-            ("upstream_url", "Site to protect", "text", None, "The public URL the monitor forwards to."),
             ("proxy_timeout", "Upstream timeout (seconds)", "float", None, "How long to wait for the site before calling it a timeout."),
             ("snippet_length", "Evidence snippet length", "int", None, "How much of the matched fragment is kept."),
             ("max_body_bytes", "Largest accepted body (bytes)", "int", None, "A bigger body is refused and recorded."),
@@ -95,16 +117,27 @@ GROUPS = (
     },
 )
 
+ENV_NAMES = {
+    "upstream_url": "UPSTREAM_URL",
+    "port": "LISTEN_PORT",
+    "dashboard_path": "DASHBOARD_PATH",
+    "admin_password": "ADMIN_PASSWORD",
+    "telegram_enabled": "TELEGRAM_ENABLED",
+    "telegram_bot_token": "TELEGRAM_BOT_TOKEN",
+    "telegram_chat_id": "TELEGRAM_CHAT_ID",
+    "gemini_api_key": "GEMINI_API_KEY",
+    "alert_max_per_hour": "ALERT_MAX_PER_HOUR",
+    "rule_cooldown_seconds": "RULE_COOLDOWN_SECONDS",
+    "exempt_ips": "EXEMPT_IPS",
+    "log_retention_days": "LOG_RETENTION_DAYS",
+    "timezone": "TIMEZONE",
+}
+
 SERVER_ONLY = (
-    ("DASHBOARD_PATH", "dashboard_path", "Console path. Change it with the soc-employee-sm path command."),
     ("LISTEN_HOST", "host", "Bind address of the monitor."),
-    ("LISTEN_PORT", "port", "Port the monitor listens on."),
     ("DATABASE_PATH", "database_path", "Where the SQLite database lives."),
     ("RULES_DIR", "rules_dir", "Where the rule files are read from."),
-    ("SECRET_KEY", "secret_key", "Session signing key, generated at install."),
-    ("TELEGRAM_BOT_TOKEN", "telegram_bot_token", "Telegram bot token from BotFather."),
-    ("TELEGRAM_CHAT_ID", "telegram_chat_id", "Telegram chat the alerts go to."),
-    ("GEMINI_API_KEY", "gemini_api_key", "Key for the AI analysis."),
+    ("SECRET_KEY", "secret_key", "Session signing key, generated at first run."),
     ("SITE_KEY", "site_key", "Shared key for the browser error reporting endpoint."),
 )
 
@@ -125,3 +158,7 @@ def labels():
 
 def groups():
     return GROUPS
+
+
+def core_names():
+    return tuple(ENV_NAMES)

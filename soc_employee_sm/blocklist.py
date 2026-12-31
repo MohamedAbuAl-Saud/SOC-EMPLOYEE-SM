@@ -47,6 +47,8 @@ class BlockList:
     def block(self, ip, reason, actor="manual", minutes=None):
         if not is_blockable(ip):
             raise ValueError("refusing to block a private, reserved or invalid address")
+        if self.settings.is_exempt(ip):
+            raise ValueError("%s is exempt in EXEMPT_IPS, so it is never blocked" % ip)
         minutes = self.settings.ip_block_minutes if minutes is None else int(minutes)
         self.store.add_block(ip, reason, actor, minutes)
         self.store.add_audit(

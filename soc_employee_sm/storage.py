@@ -650,6 +650,24 @@ class Store:
             )
             connection.commit()
 
+    def clear_setting(self, key):
+        with closing(self._connect()) as connection:
+            connection.execute("DELETE FROM settings_overrides WHERE key = ?", (str(key),))
+            connection.commit()
+
+    def prune_retention(self, days):
+        if int(days) <= 0:
+            return 0
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=int(days))).strftime("%Y-%m-%d %H:%M:%S")
+        with closing(self._connect()) as connection:
+            connection.execute(
+                "DELETE FROM events WHERE ts < ? AND incident_id IN (SELECT id FROM incidents WHERE state != 'open')",
+                (cutoff,),
+            )
+            removed = connection.execute("DELETE FROM incidents WHERE state != 'open' AND updated_at < ?", (cutoff,)).rowcount
+            connection.commit()
+            return removed
+
     def add_finding(self, finding):
         with closing(self._connect()) as connection:
             connection.execute(

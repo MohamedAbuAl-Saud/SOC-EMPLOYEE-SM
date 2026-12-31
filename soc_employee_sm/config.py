@@ -1,10 +1,27 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import ipaddress
 import os
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+from zoneinfo import available_timezones
 
 SEVERITY_ORDER = ("low", "medium", "high", "critical")
+
+
+@lru_cache(maxsize=32)
+def exempt_networks(text):
+    items = []
+    for part in str(text or "").replace(";", ",").split(","):
+        piece = part.strip()
+        if not piece:
+            continue
+        try:
+            items.append(ipaddress.ip_network(piece, strict=False))
+        except ValueError:
+            raise ValueError("EXEMPT_IPS has %s, which is not an address or a range" % piece)
+    return tuple(items)
 
 
 def _read_env_file(path):
@@ -77,7 +94,12 @@ class Settings:
     telegram_chat_id: str = ""
     telegram_api_base: str = "https://api.telegram.org"
     alert_min_severity: str = "medium"
-    rule_cooldown_seconds: int = 120
+    rule_cooldown_seconds: int = 60
+    alert_max_per_hour: int = 20
+    exempt_ips: str = ""
+    log_retention_days: int = 30
+    timezone: str = ""
+    admin_password: str = ""
     brute_force_threshold: int = 8
     brute_force_window_seconds: int = 300
     login_paths: tuple = ("/login", "/signin", "/admin/login", "/wp-login.php", "/api/login", "/auth/login")
@@ -136,6 +158,15 @@ class Settings:
         except ValueError:
             return False
 
+    def is_exempt(self, address):
+        if not self.exempt_ips:
+            return False
+        try:
+            candidate = ipaddress.ip_address(str(address))
+        except ValueError:
+            return False
+        return any(candidate in network for network in exempt_networks(self.exempt_ips))
+
 
 def load_settings(env_path=".env", env=None):
     environment = dict(os.environ if env is None else env)
@@ -168,6 +199,11 @@ def load_settings(env_path=".env", env=None):
         telegram_api_base=_text("TELEGRAM_API_BASE", Settings.telegram_api_base, environment, file_values).rstrip("/"),
         alert_min_severity=_text("ALERT_MIN_SEVERITY", Settings.alert_min_severity, environment, file_values).strip().lower(),
         rule_cooldown_seconds=_integer("RULE_COOLDOWN_SECONDS", Settings.rule_cooldown_seconds, environment, file_values),
+        alert_max_per_hour=_integer("ALERT_MAX_PER_HOUR", Settings.alert_max_per_hour, environment, file_values),
+        exempt_ips=_text("EXEMPT_IPS", Settings.exempt_ips, environment, file_values),
+        log_retention_days=_integer("LOG_RETENTION_DAYS", Settings.log_retention_days, environment, file_values),
+        timezone=_text("TIMEZONE", Settings.timezone, environment, file_values),
+        admin_password=_text("ADMIN_PASSWORD", Settings.admin_password, environment, file_values),
         brute_force_threshold=_integer("BRUTE_FORCE_THRESHOLD", Settings.brute_force_threshold, environment, file_values),
         brute_force_window_seconds=_integer("BRUTE_FORCE_WINDOW_SECONDS", Settings.brute_force_window_seconds, environment, file_values),
         login_paths=_sequence("LOGIN_PATHS", ",".join(Settings.login_paths), environment, file_values),
@@ -249,3 +285,10 @@ def validate_settings(settings):
         raise ValueError("LOG_FORMAT must be auto, combined, nginx, apache or caddy")
     if settings.windows_events_enabled and not settings.windows_events_path:
         raise ValueError("WINDOWS_EVENTS_PATH must point at the exported Windows log")
+    if settings.alert_max_per_hour < 1:
+        raise ValueError("ALERT_MAX_PER_HOUR must be at least 1")
+    if settings.log_retention_days < 0:
+        raise ValueError("LOG_RETENTION_DAYS cannot be negative")
+    if settings.timezone and settings.timezone not in available_timezones():
+        raise ValueError("TIMEZONE must be an IANA name such as Africa/Cairo")
+    exempt_networks(settings.exempt_ips)
