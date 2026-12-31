@@ -14,9 +14,12 @@
 <section class="panel">
   <div class="panel-head">
     <h2>Settings</h2>
-    <span class="sub">everything here is saved, applied and written to the audit log without a restart</span>
+    <span class="sub">the connection values are written to .env, the rest apply immediately</span>
   </div>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if restart %}
+  <p class="pill bad">Restart the monitor for {{ restart | join(', ') }}. Everything else on this page is already live.</p>
+  {% endif %}
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% for group in groups %}
@@ -26,7 +29,7 @@
       <div class="settingsgrid">
         {% for name, label, kind, choices, help in group.fields %}
         <div class="settingfield">
-          <label for="{{ name }}">{{ label }}</label>
+          <label for="{{ name }}">{{ label }}{% if name in env_names %} <span class="mono">.env</span>{% endif %}</label>
           {% if kind == 'bool' %}
           <label class="inline"><input id="{{ name }}" type="checkbox" name="{{ name }}" value="1" {{ 'checked' if values[name] }}> {{ 'on' if values[name] else 'off' }}</label>
           {% elif kind == 'choice' %}
@@ -36,7 +39,7 @@
             {% endfor %}
           </select>
           {% elif kind == 'secret' %}
-          <input id="{{ name }}" name="{{ name }}" type="password" autocomplete="off" placeholder="{{ 'saved, leave blank to keep it' if secret_set[name] else 'not set' }}">
+          <input id="{{ name }}" name="{{ name }}" type="password" autocomplete="off" placeholder="{{ secret_values[name] }}, leave blank to keep it">
           {% elif kind == 'int' %}
           <input id="{{ name }}" name="{{ name }}" type="number" value="{{ values[name] }}">
           {% elif kind == 'float' %}
@@ -55,7 +58,7 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Set on the server</h2><span class="sub">these stay in .env because the console needs them to start</span></div>
+  <div class="panel-head"><h2>Set on the server</h2><span class="sub">these stay in .env because the monitor needs them before it can serve this page</span></div>
   <table class="table">
     <thead><tr><th>Setting</th><th>Value</th><th>Why it stays on the server</th></tr></thead>
     <tbody>
