@@ -8,7 +8,9 @@ services:
     env_file:
       - .env
     environment:
-      UPSTREAM_URL: https://mohamed-abualsaud.vercel.app
+      # The site this monitor protects. Replace with your own; never leave a real
+      # third-party site here, and never point a demo or test instance at one.
+      UPSTREAM_URL: https://your-site.example
       LISTEN_PORT: "8080"
       TRUST_PROXY_HEADERS: "true"
       DATABASE_PATH: /data/events.db

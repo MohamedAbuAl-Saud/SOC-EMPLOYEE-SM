@@ -476,7 +476,7 @@ The monitor sits in front of your site, so the engine itself has to survive host
 pip install pytest && python -m pytest
 ```
 
-394 tests, grouped by what they protect:
+397 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -510,6 +510,7 @@ pip install pytest && python -m pytest
 | PDF case file: sections, escaping, credit on every page | 6 |
 | Server log monitoring: nginx, Apache, Caddy JSON, auth | 9 |
 | Security of the engine: regex safety, request guards, CSRF, address trust, cookie | 27 |
+| Demo and example hygiene: no real website as an upstream | 3 |
 | Terminal interface: views, rendering, snapshot mode | 8 |
 
 ---
@@ -541,7 +542,7 @@ soc-employee-sm/
 │   └── preview.py        print the exact Telegram text for a stored event
 ├── rules/                seven documented rule files
 ├── client/soc-watch.js   browser error reporter for app-level errors
-├── tests/                394 tests
+├── tests/                397 tests
 ├── install.sh            the guided installer
 ├── soc-employee-sm        the maintenance command
 ├── samples/              demo site, attack and benign traffic, benchmark

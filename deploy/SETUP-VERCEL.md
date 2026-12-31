@@ -1,5 +1,7 @@
 # Running the monitor in front of your Vercel site
 
+The addresses in this guide are the ones from this deployment. Replace them with your own site and your own subdomain; the shape of the setup is what matters.
+
 Your site stays on Vercel. The monitor runs on a small Ubuntu server and becomes the front door: a visitor reaches the server, the monitor inspects the request, and only then does it fetch the page from Vercel.
 
 ```

@@ -31,6 +31,7 @@ Four additions that turn alerting into a SOC workflow. Everything from 1.0.1 sta
 - The console: CSRF token on every change (form field or `X-CSRF-Token`), `HttpOnly` and `SameSite=Lax` session cookie.
 - `X-Forwarded-For` and `X-Real-IP` are honoured only from loopback, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `fc00::/7` or `fe80::/10`. The previous check used `ipaddress.is_private`, which also accepts the documentation ranges and carrier-grade NAT, so a peer in those ranges could choose the address an incident was recorded against.
 - 27 new tests in `tests/test_security.py`, including three that read the recorded client address out of the database rather than trusting a variable.
+- `tests/test_hygiene.py` fails the suite if a shipped configuration file, sample script, test or deploy example names a real website as `UPSTREAM_URL`, or if a personal deployment address appears outside `deploy/SETUP-VERCEL.md`. `deploy/docker-compose.yml` now uses a placeholder, and `DEVELOPER.md` states the rule with the local dummy-upstream recipe.
 
 **Host and Windows log sources**
 

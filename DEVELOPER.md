@@ -95,6 +95,30 @@ pip install pytest && python -m pytest
 
 The suite covers each rule with a true positive and a benign neighbour, proxy pass-through, upstream failures, alert formatting and grouping, AI cache and failure paths, incident grouping and escalation, digest maths, health checks, browser reports, accounts and permissions, rule toggles, settings, audit, PDF export and address blocking.
 
+## Never point a demo at a real site
+
+**The rule: a demo, a test, a screenshot session or a shipped example never names a real website as `UPSTREAM_URL` or `SITE_URL`. Use a local dummy upstream.** There is no exception for a site you own, and none for "just one request".
+
+Why it is a hard rule rather than a preference:
+
+- The monitor forwards real traffic. Every request that reaches a demo instance is proxied to whatever `UPSTREAM_URL` says, payloads included, so a demo that names a live site sends live attack traffic to that site.
+- The health checker runs on its own. `HEALTH_CHECK_ENABLED` defaults to true, and the thread fetches `UPSTREAM_URL + HEALTH_CHECK_PATH` as soon as the app starts and every `HEALTH_CHECK_INTERVAL_SECONDS` (60 by default) after that. A demo left running for half an hour makes about thirty requests to that site with nobody touching it.
+- A successful check leaves no local trace. Only a site going down or coming back is recorded, so a demo that quietly polls somebody's site looks clean in its own database and in its own logs.
+- Environment variables beat `.env`. `UPSTREAM_URL` in the shell of a one-off `gunicorn` command overrides the file, so check both before starting an instance.
+
+How to run a demo instead:
+
+```bash
+# 1. a local dummy site to stand in for the real one
+python3 samples/demo_site.py > /tmp/demo-site.log 2>&1 &   # listens on 127.0.0.1:9000
+
+# 2. the monitor, pointed at it, with the health checker off
+UPSTREAM_URL=http://127.0.0.1:9000 HEALTH_CHECK_ENABLED=false \
+python3 -m gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8080 soc_employee_sm.wsgi:app
+```
+
+`tests/test_hygiene.py` enforces the rule for everything that ships: it fails the suite if any configuration file, sample script, test or deploy example names an upstream that is not loopback, a compose service name or a reserved `.example` host, and it fails if a personal deployment address appears outside `deploy/SETUP-VERCEL.md`. If you need a demo against a real site for a specific reason, ask the owner first, in writing, and never for a test.
+
 ## Before you deploy
 
 - One worker process only: counters, cooldowns and caches live in memory. Raise threads, not workers.
