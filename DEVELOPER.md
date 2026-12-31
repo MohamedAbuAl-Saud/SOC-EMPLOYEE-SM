@@ -28,12 +28,13 @@ SOC-EMPLOYEE-SM is a reverse proxy with a detection engine in front of it. Each 
 | `soc_employee_sm/alertpolicy.py` | Per-category and per-severity alert switches, shared by the console inbox and Telegram. |
 | `soc_employee_sm/attack.py` | The ATT&CK technique map, the tactic order and the summary used by the ATT&CK view. |
 | `soc_employee_sm/rulebook.py` | Validation, saving, previewing and deleting custom rules written by the rule editor. |
-| `soc_employee_sm/settings_registry.py` | Every setting the console can change, grouped, with its label and help text. |
+| `soc_employee_sm/settings_registry.py` | Every setting the console can change, grouped, with its label and help text, plus `ENV_NAMES` (the ones stored in `.env`) and the server-only list. |
+| `soc_employee_sm/setup.py` | First-run questions, the check for every connection value, `.env` reading and writing, the admin password gate helper, the restart list and secret masking. |
 | `soc_employee_sm/packets.py` | Raw packet capture, HTTP reconstruction and the evidence kept on an event. |
 | `soc_employee_sm/sources.py` | Normalisers for Linux auth and syslog lines and Windows Event Log records. |
-| `soc_employee_sm/manage.py` | The maintenance command behind `soc-employee-sm`: password, console path, status, unblock. |
+| `soc_employee_sm/manage.py` | The maintenance command behind `soc-employee-sm`: password, console path, status, unblock, setup, and the `settings` list and change. |
 | `soc_employee_sm/config.py` | Loads and validates `.env`. Every new setting is added here and in `.env.example`, and to the guided installer when it belongs in the wizard. |
-| `soc_employee_sm/live_settings.py` | Mutable wrapper so the admin console can change settings without a restart. |
+| `soc_employee_sm/live_settings.py` | Mutable wrapper so the admin console can change settings without a restart, plus the retargeting that swaps the Telegram transport and rebuilds the Gemini client when their settings change. |
 | `soc_employee_sm/app.py` | Application factory, request pipeline, proxy routes, error handling. |
 | `soc_employee_sm/proxy.py` | Forwards requests upstream, streams responses, classifies upstream failures. |
 | `soc_employee_sm/payload.py` | Request parts, decoding variants, snippet sanitising. |
@@ -42,7 +43,7 @@ SOC-EMPLOYEE-SM is a reverse proxy with a detection engine in front of it. Each 
 | `soc_employee_sm/checks.py` | Structural checks. |
 | `soc_employee_sm/state.py` | Sliding windows for brute force, floods and 404 bursts. |
 | `soc_employee_sm/events.py` | Event record and helpers. |
-| `soc_employee_sm/storage.py` | SQLite: events, incidents, findings, accounts, audit, rule switches, settings overrides, blocks, geo cache. The only deletes are `delete_event` and `delete_incident`, both reached from the owner's Delete button. |
+| `soc_employee_sm/storage.py` | SQLite: events, incidents, findings, accounts, audit, rule switches, settings overrides, blocks, geo cache. Deletes: `delete_event` and `delete_incident` from the owner's Delete button, `prune_retention` for closed cases past `LOG_RETENTION_DAYS` (never an open incident), and `clear_setting` for an override that has moved into `.env`. |
 | `soc_employee_sm/pipeline.py` | `record()`: store, group, escalate, queue the analysts, alert. |
 | `soc_employee_sm/analysts.py` | Escalation policy and the four analyst stages. |
 | `soc_employee_sm/notifier.py` | Alert formatting, cooldown, grouped counts, Telegram transport. |
@@ -59,6 +60,46 @@ SOC-EMPLOYEE-SM is a reverse proxy with a detection engine in front of it. Each 
 | `soc_employee_sm/texts.py` | English wording for each attack category. |
 | `soc_employee_sm/version.py` | Version and settings version. |
 
+## First run and the settings surface
+
+### How a first run is detected
+
+`setup.needs_setup(path)` is true when `.env` is missing, or when it has no `UPSTREAM_URL` or no `LISTEN_PORT`. `run.py` calls it before loading settings, runs the questions when it is true and standard input is a terminal, and prints the command to run instead when it is not. `wsgi.py` (gunicorn, Docker) never asks: a container has no terminal, so it starts with whatever `.env` holds.
+
+`setup.run_wizard` is the questions. It takes `ask`, `ask_password`, `confirm` and `out` as arguments so `tests/test_setup.py` can drive it without a terminal. Each answer goes through `setup.check(name, value)`, which is the only place a connection value is validated: URL shape, port range, token shape, chat id shape, the `AIza` prefix on a Gemini key, a console path that is not reserved, a 12-character admin password, addresses parsed with `ipaddress`, a timezone from `zoneinfo`. A bad answer is printed back as a sentence and asked again, and nothing is written until every answer passes. `setup.write_values` edits the file in place so comments and every other line survive, then sets mode 600.
+
+Only `SECRET_KEY` and `SITE_KEY` are generated (`setup.ensure_secrets`), and both are internal. Nothing the operator was asked for is ever generated, which is what makes `.env` a complete record of the deployment.
+
+### One value, three doors
+
+`settings_registry.GROUPS` is the single list of settings. A field whose name appears in `settings_registry.ENV_NAMES` lives in `.env`; every other field is an override row in the database. That one fact decides how a save works in all three places:
+
+| Door | What it writes | Applied |
+| --- | --- | --- |
+| `.env` by hand | the file | at start |
+| `soc-employee-sm settings KEY=VALUE`, `soc-employee-sm setup`, the terminal settings view | the file, through `setup.write_values` | at start |
+| the admin page, `POST <console>/admin/settings` | the file for `ENV_NAMES` fields, an override row for the rest, then `live_settings.apply_overrides` | immediately |
+
+`apply_overrides` deliberately skips an override row whose field is in `ENV_NAMES`, so a stale row can never win over the file. When the admin page moves a value into `.env` it calls `store.clear_setting(name)` for the same reason.
+
+Adding a setting means: a field in `config.Settings`, a load line in `load_settings`, a validation line in `validate_settings`, an entry in `settings_registry.GROUPS`, a line in `.env.example`, and, if the setup should ask for it, a tuple in `setup.WIZARD`. Put its name in `ENV_NAMES` if it belongs in the file. If the running process cannot pick it up without a restart, add it to `setup.RESTART` as well, and the admin page and the settings command will both say so.
+
+### What needs a restart, and why
+
+`LISTEN_HOST` and `LISTEN_PORT` are bound by the server at start. `DASHBOARD_PATH` is the blueprint prefix, fixed when the app is built. `DATABASE_PATH`, `RULES_DIR` and `SECRET_KEY` are read once at construction. `TIMEZONE` is applied with `time.tzset()`, which only affects a new process. Everything else is read from the live settings object on each use, or pushed to its component by `apply_overrides`: the guard, the throttle (cooldown and hourly ceiling), the notifier (severity floor, enabled, transport), the analyst (key, model, on/off), the health checker, the log watcher and the packet capture.
+
+`Context.startup` holds the settings the process started with, so `setup.restart_pending` can compare and name what is waiting.
+
+### The admin password gate
+
+`admin.guard` runs before every admin request: a session must be signed in, the role must be owner, a POST must carry the CSRF token, and `admin.unlocked()` must be true. `unlocked()` compares a hash of `ADMIN_PASSWORD` and `SECRET_KEY` against the one stored in the session, so the password itself is never in the cookie, and changing the password invalidates every other session. `/admin/unlock` is the one route the gate lets through, five wrong entries clear the session, and both outcomes are audited. An empty `ADMIN_PASSWORD` closes the section rather than opening it.
+
+`setup.mask` is the one masking rule, used by the admin page, the terminal view and the settings command: secrets show their first four characters and stars for the rest.
+
+### Retention
+
+`store.prune_retention(days)` runs from the background housekeeper every six hours. It deletes events older than the window that belong to a closed incident, then the closed incidents themselves. An open incident and its events are never deleted, however old, and `LOG_RETENTION_DAYS=0` turns the whole thing off. Audit rows are never pruned.
+
 ## Adding a rule
 
 1. Open the matching file in `rules/`.
@@ -72,7 +113,8 @@ Avoid bare keywords: `union`, `script` or `admin` on their own produce noise. An
 
 ## Tuning
 
-- `ALERT_MIN_SEVERITY` sets the alert floor; `RULE_COOLDOWN_SECONDS` groups repeats.
+- `ALERT_MIN_SEVERITY` sets the alert floor; `RULE_COOLDOWN_SECONDS` groups repeats; `ALERT_MAX_PER_HOUR` is the hard ceiling on Telegram messages per hour, so a burst cannot get the bot throttled.
+- `EXEMPT_IPS` is checked in `app.inspect_request` before the blocklist and the rules: a request from an exempt address is forwarded without a rule seeing it, and `BlockList.block` refuses such an address outright.
 - `INCIDENT_WINDOW_MINUTES` decides when a returning source opens a new incident.
 - `BRUTE_FORCE_THRESHOLD`, `FLOOD_THRESHOLD`, `NOTFOUND_THRESHOLD` bound the behaviour rules.
 - `AUTO_CLOSE_MINUTES` closes incidents that never cleared the escalation bar.
@@ -82,7 +124,8 @@ Run in `MODE=alert` for a week before considering `MODE=block`.
 
 ## AI analysis
 
-- The key lives only in `.env` (`GEMINI_API_KEY`) and is never logged; anything that looks like a key in the model output is replaced with `[redacted]`.
+- The key lives only in `.env` (`GEMINI_API_KEY`) and is never logged or printed; the admin page and the settings command show its first four characters and stars. Anything that looks like a key in the model output is replaced with `[redacted]`.
+- It is wired to the alert explanation: `analysis.Analyst` writes the three-sentence reading that `notifier.format_alert` sends to Telegram and that the event and incident pages show. Changing the key, the model or `AI_ANALYSIS_ENABLED` rebuilds the client through `live_settings.refresh_analyst`, without a restart.
 - Without a key, an invalid key, an exhausted quota or a timeout, alerts still go out and say the analysis is off. The request path is never blocked by the model.
 - Results are cached per payload, capped per hour (`AI_MAX_CALLS_PER_HOUR`) and bounded by `AI_TIMEOUT_SECONDS`.
 - Model output is treated as data: escaped before display, and it never changes the verdict or the routing.

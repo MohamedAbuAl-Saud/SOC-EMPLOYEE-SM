@@ -3,12 +3,13 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 set -euo pipefail
 
-APP_VERSION="1.1.0"
+APP_VERSION="1.1.1"
 PORT="${MONITOR_PORT:-8080}"
 DIR="${INSTALL_DIR:-/opt/soc-employee-sm}"
 UPSTREAM="${UPSTREAM_URL:-}"
 CONSOLE_PATH="${CONSOLE_PATH:-}"
 CONSOLE_PASSWORD="${CONSOLE_PASSWORD:-}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 TELEGRAM_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
 TELEGRAM_CHAT="${TELEGRAM_CHAT_ID:-}"
 GEMINI_KEY="${GEMINI_API_KEY:-}"
@@ -32,6 +33,7 @@ Options
   --upstream URL        the site the monitor protects
   --path NAME           console path without the leading slash (default _monitor)
   --password VALUE      console password (default: generated)
+  --admin-password V    admin password for the admin section (default: generated)
   --telegram-token T    bot token from @BotFather
   --chat-id ID          Telegram chat id for alerts
   --gemini-key K        Gemini API key for the analyst team
@@ -59,6 +61,7 @@ while [ $# -gt 0 ]; do
     --upstream) UPSTREAM="$2"; shift 2 ;;
     --path) CONSOLE_PATH="$2"; shift 2 ;;
     --password) CONSOLE_PASSWORD="$2"; shift 2 ;;
+    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
     --telegram-token) TELEGRAM_TOKEN="$2"; shift 2 ;;
     --chat-id) TELEGRAM_CHAT="$2"; shift 2 ;;
     --gemini-key) GEMINI_KEY="$2"; shift 2 ;;
@@ -262,6 +265,15 @@ if [ -z "$CONSOLE_PASSWORD" ]; then
 fi
 note "The password will be shown once at the end."
 
+if [ -z "$ADMIN_PASSWORD" ]; then
+  ADMIN_PASSWORD="$(ask_secret 'Admin password for the admin section (Enter for a generated one)' "$(secret)")"
+  if [ "${#ADMIN_PASSWORD}" -lt 12 ]; then
+    warn "shorter than 12 characters, using a generated password instead"
+    ADMIN_PASSWORD="$(secret)"
+  fi
+fi
+note "The admin section asks for it before it opens. It is shown once at the end."
+
 step "Step 6 of 6  SOC analyst team"
 note "The analyst team reviews every escalated incident: triage, investigation,"
 note "source intel and reporting. It needs a Gemini API key. Without one the"
@@ -355,12 +367,14 @@ else
         -e "s|^LISTEN_PORT=.*|LISTEN_PORT=$PORT|" \
         -e "s|^DASHBOARD_PATH=.*|DASHBOARD_PATH=/$CONSOLE_PATH|" \
         -e "s|^DASHBOARD_PASSWORD=.*|DASHBOARD_PASSWORD=$CONSOLE_PASSWORD|" \
+        -e "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$ADMIN_PASSWORD|" \
         -e "s|^SECRET_KEY=.*|SECRET_KEY=$(secret)|" \
         -e "s|^SITE_KEY=.*|SITE_KEY=$(secret)|" \
         -e "s|^ANALYST_ENABLED=.*|ANALYST_ENABLED=$([ "$ANALYST" = "yes" ] && echo true || echo false)|" \
         -e "s|^DATABASE_PATH=.*|DATABASE_PATH=/data/events.db|" \
         .env.example
     printf 'TZ=%s\n' "$(cat /etc/timezone 2>/dev/null || echo UTC)"
+    printf 'TIMEZONE=%s\n' "$(cat /etc/timezone 2>/dev/null || echo UTC)"
   } > "$DIR/.env"
   if [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT" ]; then
     sed -i -e "s|^TELEGRAM_ENABLED=.*|TELEGRAM_ENABLED=true|" \
@@ -419,6 +433,7 @@ SOC-EMPLOYEE-SM $APP_VERSION is running as the service soc-employee-sm.
 
   Console       : http://127.0.0.1:$PORT/$CONSOLE_PATH
   Password      : $CONSOLE_PASSWORD
+  Admin password: $ADMIN_PASSWORD
   Protecting    : $UPSTREAM
   Alerts        : $([ -n "$TELEGRAM_CHAT" ] && echo "Telegram on, chat $TELEGRAM_CHAT" || echo "Telegram off")
   Analyst team  : $ANALYST
@@ -429,6 +444,9 @@ nginx and certbot steps, or point an existing reverse proxy at 127.0.0.1:$PORT.
 
 Day to day
   soc-employee-sm status             what is installed and who can sign in
+  soc-employee-sm setup              answer the setup questions again
+  soc-employee-sm settings           print every current setting
+  soc-employee-sm settings KEY=VALUE change one setting and save it to .env
   soc-employee-sm password           change the console password
   soc-employee-sm path my-console    move the console to /my-console
   soc-employee-sm logs               follow the log

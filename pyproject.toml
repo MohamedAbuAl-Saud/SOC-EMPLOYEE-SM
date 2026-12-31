@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "soc-employee-sm"
-version = "1.1.0"
+version = "1.1.1"
 description = "Drop-in web application attack monitor: rule-based detection, incidents, Telegram alerts, Gemini analysis and a dashboard."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -44,4 +44,5 @@ packages = ["soc_employee_sm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["admin_gate: exercise the admin password gate instead of the open admin section"]
 addopts = "-q"

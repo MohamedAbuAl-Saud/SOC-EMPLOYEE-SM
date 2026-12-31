@@ -10,6 +10,9 @@ usage() {
 SOC-EMPLOYEE-SM commands
 
   soc-employee-sm status             what is installed, where the console is, who can sign in
+  soc-employee-sm setup              answer the setup questions again
+  soc-employee-sm settings           print every current setting
+  soc-employee-sm settings KEY=VALUE change one setting and save it to .env
   soc-employee-sm password           change the console password
   soc-employee-sm path               show or change the console path
   soc-employee-sm path my-console    move the console to /my-console
@@ -42,6 +45,14 @@ case "$command" in
     echo "The monitor restarted with the new path."
     ;;
   unblock) python3 -m soc_employee_sm.manage --dir "$DIR" unblock "$@" ;;
+  setup) python3 -m soc_employee_sm.manage --dir "$DIR" setup ;;
+  settings)
+    python3 -m soc_employee_sm.manage --dir "$DIR" settings "$@"
+    if [ "$#" -gt 0 ]; then
+      docker compose up -d --force-recreate >/dev/null
+      echo "The monitor restarted with the new settings."
+    fi
+    ;;
   console)
     shift || true
     exec python3 -m soc_employee_sm.terminal --dir "$DIR" "$@"

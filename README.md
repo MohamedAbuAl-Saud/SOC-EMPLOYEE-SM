@@ -1,7 +1,7 @@
 # SOC-EMPLOYEE-SM
 
 **A drop-in SOC analyst for one website: rule-based attack detection, incidents, Telegram alerts, AI explanations and a dashboard.**
-Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.1.0 · Proprietary, all rights reserved
+Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.1.1 · Proprietary, all rights reserved
 
 ![Dashboard](docs/screenshots/06-overview.png)
 
@@ -82,6 +82,10 @@ There is no telemetry, no phone-home, no analytics.
 | ATT&CK view: incidents grouped by tactic and by technique | Console settings: every value, applied live and written to the audit log |
 | ![Rule editor](docs/screenshots/19-rule-editor.png) | ![Terminal](docs/screenshots/20-terminal-console.png) |
 | Rule editor: pattern, ATT&CK technique, and a test against a sample request before saving | Terminal interface: the same incidents and settings over SSH, no browser |
+| ![First run](docs/screenshots/21-setup-questions.png) | ![Validation](docs/screenshots/22-setup-validation.png) |
+| The first run: four typed answers, the rest Enter | A wrong answer is explained and asked again, nothing is written |
+| ![Admin settings](docs/screenshots/23-admin-settings.png) | ![Terminal settings](docs/screenshots/25-terminal-settings.gif) |
+| Admin settings: the connection values written to .env, secrets masked, every value editable | The settings command changing a value and reading it back |
 
 The Telegram image is the exact payload text the notifier sends, captured from a live run with a real Gemini analysis; the emoji that lead each block are stripped in that render because the build machine has no emoji font. A live delivery needs a working bot token in `.env` (the development token was revoked, so the delivered screenshot is not in this folder).
 
@@ -138,6 +142,11 @@ Step 6 of 6  The Gemini key (optional)
     back, and stored only in .env. Press Enter to skip and add it later in the
     console under Settings.
 
+Step 5b  Admin password
+    The admin section of the console asks for this before it opens, on top of
+    the console sign-in. At least 12 characters, typing is hidden, and it is
+    stored in .env as ADMIN_PASSWORD. Press Enter to accept a generated one.
+
 Step 6 of 6  SOC analyst team
     The analyst team reviews every escalated incident: triage, investigation,
     source intel and reporting. It needs a Gemini API key. Without one the
@@ -145,7 +154,7 @@ Step 6 of 6  SOC analyst team
     Enable the SOC analyst team? [Y]:
 ```
 
-Every optional question takes Enter for a safe default. Re-running the installer keeps an existing `.env`.
+Every optional question takes Enter for a safe default. Re-running the installer keeps an existing `.env`. The installer prints the console password and the admin password once at the end; both are in `.env` with mode 600.
 
 ```bash
 sudo bash install.sh --upstream https://site.example.com --yes     unattended, every default
@@ -154,6 +163,84 @@ sudo bash install.sh --path my-console --analyst no                answer from t
 ```
 
 The installer writes `soc-employee-sm.service` and enables it: the monitor starts on boot and restarts itself if it stops. Its log is `journalctl -u soc-employee-sm`. `screen` works as a manual alternative when you want to watch the log in a terminal.
+
+## First run: the setup questions
+
+Without the installer, start it with `python3 run.py`. With no `.env` yet, it asks. Four answers are typed and the rest is Enter:
+
+```
+SOC-EMPLOYEE-SM first run
+Enter keeps the value in brackets. What you type for a token, a key or a password is not printed.
+
+  Site to protect, the address the monitor forwards to [http://127.0.0.1:9000]: https://your-site.com
+  Use the default port 8080? [Y/n]: Y
+  Telegram bot token from @BotFather: 123456:AAH...
+  Telegram chat id for the alerts: 123456789
+  Gemini API key from aistudio.google.com/apikey: AIza...
+  Console path, the address you open the dashboard at: /my-console
+  Console sign-in password:
+  Admin password, asked for again before the admin section opens:
+  Most alerts sent in any one hour [20]:
+  Seconds one rule stays quiet after it alerts [60]:
+  Addresses to leave alone, comma separated, Enter for none []:
+  Days of events to keep, 0 keeps everything [30]:
+  Timezone [Africa/Cairo]:
+```
+
+Every answer is checked before anything is written. The site address must be a full `http://` or `https://` URL, the port must be 1 to 65535, the bot token must look like a token from @BotFather, the chat id must be a number or `@channel`, the Gemini key must start with `AIza`, the console path cannot be a reserved word such as `/admin`, and the admin password must be at least 12 characters. A wrong answer is explained and asked again; nothing is written until all of them pass. Tokens, keys and passwords are typed without echo and are never printed back.
+
+The port is the only yes/no question. Answer `n` and it asks which port to use, and the monitor and the site are both served on that port.
+
+The file is written with mode 600. Only the two internal keys (`SECRET_KEY` for session signing, `SITE_KEY` for the browser report endpoint) are generated; nothing you were asked for is generated, so you know every value that matters.
+
+The setup runs again whenever `.env` has no `UPSTREAM_URL` or no `LISTEN_PORT`, and on demand with `soc-employee-sm setup`. Existing answers become the defaults, so Enter keeps them.
+
+## Changing a setting: three ways
+
+| Where | How | When it applies |
+| --- | --- | --- |
+| The file | edit `.env` and restart the monitor | at start |
+| The terminal | `soc-employee-sm settings` prints every value, `soc-employee-sm settings UPSTREAM_URL=https://site.example` changes one, `soc-employee-sm setup` asks every question again | at the next start |
+| The browser | the admin page, `<console>/admin/settings` | immediately, and written to `.env` |
+
+The connection values are one value in three places. The admin page writes `.env` when it saves, so the file always shows what the tool is using; the terminal command writes the same file. Nothing needs a code change, and nothing is stored in two places that can disagree.
+
+**Which values need a restart:** `LISTEN_HOST`, `LISTEN_PORT`, `DASHBOARD_PATH`, `DATABASE_PATH`, `RULES_DIR`, `SECRET_KEY`, `TIMEZONE`. Everything else applies on the next request or the next alert. The admin page shows a red line naming what is waiting for a restart, and `soc-employee-sm settings` says the same.
+
+### The admin section has its own password
+
+Signing in to the console is not enough to change settings. `/admin` asks for `ADMIN_PASSWORD` from `.env` before it opens, five wrong entries end the session, and every attempt lands in the audit log. It can be changed from the admin page, from `soc-employee-sm settings ADMIN_PASSWORD=...`, or in the file.
+
+Secrets are masked wherever they are shown, in the terminal and in the browser: the bot token, the Gemini key and the admin password show their first four characters and stars for the rest.
+
+### The settings command
+
+```
+$ soc-employee-sm settings
+SOC-EMPLOYEE-SM settings, read from /opt/soc-employee-sm/.env and the database
+
+Connection and access
+  upstream_url                   https://your-site.com  .env
+  port                           8080  .env
+  dashboard_path                 /my-console  .env
+  admin_password                 1234************  .env
+  telegram_enabled               on
+  telegram_bot_token             1234********************  .env
+  telegram_chat_id               123456789  .env
+  gemini_api_key                 AIza******************  .env
+...
+Change one with: soc-employee-sm settings UPSTREAM_URL=https://example.com
+Answer everything again with: soc-employee-sm setup
+```
+
+The same list, with the same masks, is on the admin page. One value at a time:
+
+```
+$ soc-employee-sm settings ALERT_MAX_PER_HOUR=40
+  ALERT_MAX_PER_HOUR       40
+
+Saved to /opt/soc-employee-sm/.env. The monitor reads the file when it starts, so restart it to load this.
+```
 
 ## Requirements
 
@@ -202,7 +289,9 @@ python run.py
 | Is the service healthy | `systemctl status soc-employee-sm` |
 | Update | unpack the new release over the folder, keep `.env` and `data/`, then `systemctl restart soc-employee-sm` |
 | Back up | `sqlite3 data/events.db ".backup /root/soc-employee-sm-$(date +%F).db"` |
-| Change a setting | the admin console for live settings and alert switches, `.env` for the rest |
+| See every setting | `soc-employee-sm settings` (masked) or the admin page, which shows the same list |
+| Change one setting | `soc-employee-sm settings KEY=VALUE`, the admin page, or `.env`; the first two write `.env` for you |
+| Answer the setup again | `soc-employee-sm setup` |
 
 **Troubleshooting**
 
@@ -220,9 +309,10 @@ python run.py
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env && $EDITOR .env
 python run.py
 ```
+
+`run.py` asks the setup questions itself when there is no `.env`, so `cp .env.example .env` is only needed if you would rather start from the file. Both routes write `.env` with mode 600.
 
 Both start in `MODE=alert`: nothing is blocked, everything is recorded. Point your site's traffic at the monitor, or put the monitor in front of your site, and watch the dashboard fill.
 
@@ -351,7 +441,15 @@ soc-employee-sm console --once   # a snapshot printed to stdout, for logs and sc
 
 Four views on one screen, switched with Tab or the number keys: incidents (with severity, source, technique and the action keys `h` handled, `i` ignore, `o` reopen), the event stream of the last 24 hours, the state of every source and the last event, and the settings list, where Enter edits a value. A help line always shows the keys, and the whole thing is keyboard only, so it works over SSH on a small terminal.
 
-It reads and writes the same SQLite database and the same settings overrides as the web console, so a change made in one appears in the other, and every change is written to the audit log the same way. It uses only the standard library. If it is not attached to a terminal, or the terminal is too small, it prints a snapshot instead of failing.
+It reads and writes the same SQLite database and the same settings as the web console, so a change made in one appears in the other, and every change is written to the audit log the same way. A connection value changed in the terminal view is written to `.env`, exactly as the admin page does it. It uses only the standard library. If it is not attached to a terminal, or the terminal is too small, it prints a snapshot instead of failing.
+
+Two commands do the settings without the full view:
+
+```bash
+soc-employee-sm settings                          # every current value, secrets masked
+soc-employee-sm settings ALERT_MAX_PER_HOUR=40    # change one, saved to .env
+soc-employee-sm setup                             # ask every setup question again
+```
 
 ## Host and Windows logs
 
@@ -400,6 +498,7 @@ The console defends itself, and the policy is visible on the system status page.
 | 5 wrong passwords from one address | that address cannot sign in to the console for 1 hour, even with the right password |
 | 3 sign-in attempts while locked out | the address is blocked for 48 hours |
 | A request against the console that matches a rule at high or critical severity | the address is blocked for 48 hours |
+| The admin section without `ADMIN_PASSWORD` | the section stays closed; a wrong password five times ends the session |
 
 A block also applies to the protected site, shows up under Address blocking, and can be lifted there or with `soc-employee-sm unblock`. Every lock and every block is recorded as an incident, alerts on Telegram and is written to the audit log. The thresholds are settings: `CONSOLE_LOCK_ATTEMPTS`, `CONSOLE_LOCK_MINUTES`, `CONSOLE_SUSPICIOUS_ATTEMPTS`, `CONSOLE_BLOCK_HOURS`.
 
@@ -409,11 +508,11 @@ Admin → Alert switches turns each alert type on or off without editing a file:
 
 The switches gate the console inbox and the Telegram bot together. A muted type is still detected, still stored, and still counted in the daily digest; it stops raising an alert. The inbox shows how many incidents the current switches hide, with one click to see everything.
 
-## Nothing is deleted automatically
+## Retention
 
-There is no retention window, no log rotation and no cleanup job. Events, incidents, analyst findings, alerts, blocks and audit entries stay until someone deletes them on purpose.
+`LOG_RETENTION_DAYS` keeps evidence for a fixed window and is 30 days by default; set it to `0` and nothing is pruned. The cleanup runs in the background every six hours and only touches closed cases: events older than the window that belong to a closed incident are removed with that incident. **An open incident is never deleted, however old it is.** The daily digest, the counters and the audit log are untouched.
 
-The only deletion path is the owner's Delete button on an incident or an event: it asks you to type DELETE, removes that one record (and its events, for an incident), and writes the deletion to the audit log with your name. Analysts cannot delete anything, and the audit log itself is append-only.
+Everything else stays until someone deletes it on purpose. The owner's Delete button on an incident or an event asks you to type DELETE, removes that one record (and its events, for an incident), and writes the deletion to the audit log with your name. Analysts cannot delete anything, and the audit log itself is append-only.
 
 Log watching stores its file offsets, so a restart never re-reads or drops a line. Nothing in the product truncates a log file.
 
@@ -423,7 +522,8 @@ Owner accounts see the console; analyst accounts are read-only and are refused s
 
 - **Accounts**: create owner or analyst accounts, reset passwords, disable an account. Passwords are scrypt hashes with per-account salts.
 - **Rules**: all 69 rules with description, severity, 30-day hit count and a switch. A switch applies immediately, without a restart, and is written to the audit log.
-- **Settings**: mode, alert severity floor, cooldown, incident window, behaviour thresholds, retention, digest time, AI on/off. Stored as overrides, applied live.
+- **Settings**: the connection values (site, port, console path, admin password, Telegram, Gemini key), the alert ceiling and cooldown, exempt addresses, retention, timezone, then mode, severity floors, behaviour thresholds, log sources, digest and AI. Connection values are written to `.env`; the rest are overrides applied live. Every secret is masked.
+- **The admin section itself** asks for `ADMIN_PASSWORD` before any of this opens.
 - **Blocked addresses**: the current blocks with expiry and reason, an immediate unblock, and a manual block form.
 - **Audit log**: append-only, every login attempt and every admin action with actor, target, detail, IP and time.
 - **System status**: uptime, requests seen, events by severity, upstream health, Telegram counters, Gemini state and the AI call budget.
@@ -445,17 +545,25 @@ All editable values live in one `.env`; `.env.example` is the complete, commente
 | `UPSTREAM_URL` | `http://127.0.0.1:9000` | the site behind the monitor |
 | `MODE` | `alert` | `alert` records only, `block` also stops matching requests |
 | `BLOCK_MIN_SEVERITY` | `high` | what `block` mode stops |
-| `DASHBOARD_PASSWORD`, `SECRET_KEY` | change me | dashboard login and session signing |
-| `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | off | alert delivery |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | empty, `gemini-3.5-flash-lite` | AI analysis; without a key it stays off |
-| `SITE_KEY` | empty | enables the browser error endpoint |
+| `LISTEN_PORT` | `8080` | the port the monitor listens on, and the site is served on it |
+| `DASHBOARD_PATH` | `/_monitor` | the private console address; the setup asks for your own |
+| `DASHBOARD_PASSWORD`, `ADMIN_PASSWORD` | set at setup | console sign-in, then the admin section password |
+| `SECRET_KEY`, `SITE_KEY` | generated | session signing, browser report endpoint |
+| `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | set at setup | alert delivery |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | set at setup, `gemini-3.5-flash-lite` | the AI explanation on every alert and incident |
+| `ALERT_MAX_PER_HOUR` | `20` | the most messages the bot sends in an hour; the rest are counted, not sent |
+| `RULE_COOLDOWN_SECONDS` | `60` | how long one rule stays quiet after it alerts |
+| `EXEMPT_IPS` | empty | addresses or ranges forwarded untouched: no rules, no alerts, no blocks |
+| `LOG_RETENTION_DAYS` | `30` | days of closed cases kept; `0` keeps everything |
+| `TIMEZONE` | the server timezone | the clock of the digest and the console |
 | `DIGEST_TIME` | `08:00` | when the daily digest is sent |
 | `LOG_WATCH_ENABLED`, `LOG_SOURCES` | off | server log monitoring (nginx access and error, auth) |
 | `INCIDENT_WINDOW_MINUTES` | `30` | how long one incident keeps absorbing events |
-| `RULE_COOLDOWN_SECONDS` | `120` | per-incident alert cooldown |
 | `BRUTE_FORCE_THRESHOLD`, `FLOOD_THRESHOLD`, `NOTFOUND_THRESHOLD` | 8, 120, 25 | behaviour rule limits |
 
 `SETTINGS_VERSION=1` is the version of this settings surface; `UPGRADING.md` says what changes between versions.
+
+The first eleven of these are what the setup asks for, and they are the ones the admin page writes back to `.env`. The alert ceiling is what stops a flood from getting your bot throttled: once `ALERT_MAX_PER_HOUR` messages have gone out in the last hour, the monitor keeps counting and stops sending, and the console shows the suppressed count. `EXEMPT_IPS` takes single addresses and ranges (`203.0.113.4,10.0.0.0/8`); a request from one of them is forwarded without a rule seeing it, so your own checks never fill the console with incidents or block you.
 
 ---
 
@@ -476,7 +584,7 @@ The monitor sits in front of your site, so the engine itself has to survive host
 pip install pytest && python -m pytest
 ```
 
-397 tests, grouped by what they protect:
+436 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -512,6 +620,8 @@ pip install pytest && python -m pytest
 | Security of the engine: regex safety, request guards, CSRF, address trust, cookie | 27 |
 | Demo and example hygiene: no real website as an upstream | 3 |
 | Terminal interface: views, rendering, snapshot mode | 8 |
+| First-run setup: every value checked, .env written, nothing generated that was asked for | 15 |
+| Admin password gate, masked secrets, .env writes from the page, exempt addresses, alert ceiling, retention | 24 |
 
 ---
 
@@ -538,11 +648,12 @@ soc-employee-sm/
 │   ├── dashboard.py      login, overview, incidents, events, report endpoint
 │   ├── texts.py          the wording for every category and rule
 │   ├── config.py         .env loading and validation
+│   ├── setup.py          first-run questions, value checks, .env writing, admin password gate
 │   ├── runtime.py        background workers and shutdown
 │   └── preview.py        print the exact Telegram text for a stored event
 ├── rules/                seven documented rule files
 ├── client/soc-watch.js   browser error reporter for app-level errors
-├── tests/                397 tests
+├── tests/                436 tests
 ├── install.sh            the guided installer
 ├── soc-employee-sm        the maintenance command
 ├── samples/              demo site, attack and benign traffic, benchmark

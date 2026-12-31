@@ -2,6 +2,40 @@
 
 All notable changes to SOC-EMPLOYEE-SM. The version in `soc_employee_sm/version.py`, `pyproject.toml` and the Docker image tag move together.
 
+## 1.1.1 — 2026-12-31
+
+Setup, and one place to change every value afterwards.
+
+**First run**
+
+- `python3 run.py` with no `.env` now asks the setup questions itself: the site address, the port (a yes/no for 8080, then a number if you say no), the Telegram bot token and chat id, the Gemini key, the console path, the console sign-in password, the admin password, the alert ceiling, the cooldown, the exempt addresses, the retention window and the timezone.
+- Every answer is checked before anything is written: URL shape, port range 1 to 65535, bot token shape, chat id shape, `AIza` for the Gemini key, a console path that is not a reserved word, an admin password of at least 12 characters, addresses and ranges parsed with `ipaddress`, an IANA timezone. A wrong answer is explained and asked again; nothing is written until all of them pass.
+- Tokens, keys and passwords are typed without echo and are never printed back. `.env` is written with mode 600. Only `SECRET_KEY` and `SITE_KEY` are generated; every value the setup asked for is the one that was typed.
+
+**Three ways to change a value**
+
+- `.env` directly, `soc-employee-sm settings` in the terminal, or the admin page in the browser. The admin page writes the connection values back to `.env`, so the file always shows what the tool is using.
+- `soc-employee-sm settings` prints every current value with the bot token, the Gemini key and the admin password masked to their first four characters; `soc-employee-sm settings KEY=VALUE` changes one; `soc-employee-sm setup` asks every question again. The admin page shows the same list with the same masks.
+- Which values need a restart is stated in the README, in the developer guide, on the admin page (a red line naming what is pending) and by the settings command: `LISTEN_HOST`, `LISTEN_PORT`, `DASHBOARD_PATH`, `DATABASE_PATH`, `RULES_DIR`, `SECRET_KEY`, `TIMEZONE`. Everything else applies on the next request or the next alert.
+
+**The admin section has its own password**
+
+- `ADMIN_PASSWORD` in `.env` is asked for before `/admin` opens, on top of the console sign-in. Five wrong entries end the session, every attempt is audited, and changing the password from the page keeps the current session open. An installation with no `ADMIN_PASSWORD` keeps the admin section closed and says how to set one.
+
+**New settings**
+
+- `ADMIN_PASSWORD`, `ALERT_MAX_PER_HOUR` (20 by default) and `LOG_RETENTION_DAYS` (30, `0` keeps everything), `EXEMPT_IPS`, `TIMEZONE`, and `RULE_COOLDOWN_SECONDS` now defaults to 60.
+- `ALERT_MAX_PER_HOUR` is a global ceiling on Telegram messages: past it the monitor keeps counting and stops sending, so a flood cannot get the bot throttled.
+- `EXEMPT_IPS` takes addresses and ranges; a request from one is forwarded without a rule seeing it, is never alerted and is never blocked.
+- Retention prunes only closed cases, and never an open incident. The previous "nothing is deleted automatically" claim is now "nothing is deleted while it is open".
+- `TIMEZONE` sets the clock of the digest and the console, and is applied at start.
+
+**Elsewhere**
+
+- The terminal interface's settings view writes a connection value to `.env` and masks secrets the same way the admin page does.
+- `install.sh` asks for the admin password and writes `ADMIN_PASSWORD` and `TIMEZONE`.
+- New `soc_employee_sm/setup.py`; `tests/test_setup.py` adds 39 tests. 436 in total.
+
 ## 1.1.0 — 2026-12-31
 
 Four additions that turn alerting into a SOC workflow. Everything from 1.0.1 stays: the licence, the copyright line, no automatic deletion, password-only sign-in.

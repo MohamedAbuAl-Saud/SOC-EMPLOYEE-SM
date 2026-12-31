@@ -32,6 +32,23 @@ Keep `data/`, `.env` and `rules/` between versions; everything else is replaceab
 
 Current: **1**. No breaking renames yet.
 
+### 1.1.1: the admin password, and the values the setup asks for
+
+The admin section now asks for `ADMIN_PASSWORD` before it opens, on top of the console sign-in. An installation upgraded from 1.1.0 has no such value, so the section stays closed until you add one:
+
+```bash
+soc-employee-sm settings ADMIN_PASSWORD='a long password you will remember'
+soc-employee-sm restart
+```
+
+or put `ADMIN_PASSWORD=...` in `.env` and restart. At least 12 characters. Nothing else in 1.1.1 needs a value to keep working: `ALERT_MAX_PER_HOUR` defaults to 20, `LOG_RETENTION_DAYS` to 30, `EXEMPT_IPS` to empty and `TIMEZONE` to the server clock, and `RULE_COOLDOWN_SECONDS` keeps whatever your file says. Add the new keys with:
+
+```bash
+diff -u .env.example .env
+```
+
+If you would rather answer everything again, `soc-employee-sm setup` walks the same questions as a first run and keeps your current answers as the defaults.
+
 If you skip versions, read each section between yours and the new one. Unknown settings are ignored, so an old `.env` keeps working, but new features stay off until you add their settings.
 
 ## Rules
