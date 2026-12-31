@@ -25,7 +25,7 @@ def build(tmp_path):
         upstream_url="http://127.0.0.1:9",
     )
     store = Store(settings.database_path)
-    app = create_app(settings, store=store, transport=FakeTransport())
+    app = create_app(settings, store=store, transport=FakeTransport(), env_path=str(tmp_path / ".env"))
     app.config["TESTING"] = True
     return app, store
 

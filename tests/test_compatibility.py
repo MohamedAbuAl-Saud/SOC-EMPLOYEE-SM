@@ -63,7 +63,7 @@ def app(tmp_path):
         upstream_url="http://127.0.0.1:9",
     )
     store = Store(settings.database_path)
-    application = create_app(settings, store=store, transport=FakeTransport())
+    application = create_app(settings, store=store, transport=FakeTransport(), env_path=str(tmp_path / ".env"))
     application.config["TESTING"] = True
     return application, store
 
@@ -116,22 +116,22 @@ def test_the_gemini_key_can_be_saved_from_the_console_and_is_masked(app):
         "mode": "alert",
         "alert_min_severity": "high",
         "upstream_url": "https://site.example",
-        "gemini_api_key": "AIzaTESTKEY123456",
+        "gemini_api_key": "AIzaTESTKEY1234567890abcdefg",
         "ai_enabled": "1",
     }, follow_redirects=True)
     assert response.status_code == 200
     context = application.extensions["soc_employee_sm"]
-    assert context.settings.gemini_api_key == "AIzaTESTKEY123456"
-    assert b"AIzaTESTKEY123456" not in response.data
-    assert b"saved, leave blank to keep it" in response.data
+    assert context.settings.gemini_api_key == "AIzaTESTKEY1234567890abcdefg"
+    assert b"AIzaTESTKEY1234567890abcdefg" not in response.data
+    assert b"leave blank to keep it" in response.data
 
 
 def test_a_blank_key_keeps_the_saved_one(app):
     application, store = app
     client = signed_in(application)
-    client.post("/_monitor/admin/settings", data={"mode": "alert", "alert_min_severity": "high", "upstream_url": "https://site.example", "gemini_api_key": "AIzaKEEP"})
+    client.post("/_monitor/admin/settings", data={"mode": "alert", "alert_min_severity": "high", "upstream_url": "https://site.example", "gemini_api_key": "AIzaKEEPKEY1234567890"})
     client.post("/_monitor/admin/settings", data={"mode": "alert", "alert_min_severity": "high", "upstream_url": "https://site.example", "gemini_api_key": ""})
-    assert application.extensions["soc_employee_sm"].settings.gemini_api_key == "AIzaKEEP"
+    assert application.extensions["soc_employee_sm"].settings.gemini_api_key == "AIzaKEEPKEY1234567890"
 
 
 def test_an_unknown_log_format_is_refused():

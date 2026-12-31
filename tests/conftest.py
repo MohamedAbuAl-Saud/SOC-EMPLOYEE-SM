@@ -40,6 +40,15 @@ def auto_csrf(monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def admin_access(request, monkeypatch):
+    if request.node.get_closest_marker("admin_gate"):
+        return
+    from soc_employee_sm import admin
+
+    monkeypatch.setattr(admin, "unlocked", lambda: True)
+
+
 @pytest.fixture(scope="session")
 def rule_list():
     return load_rules(ROOT / "rules")
@@ -57,6 +66,7 @@ def settings(tmp_path):
         geoip_enabled=False,
         digest_enabled=False,
         mode="alert",
+        admin_password="test-admin-password",
     )
 
 

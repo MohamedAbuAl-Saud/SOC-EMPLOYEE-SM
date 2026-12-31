@@ -23,7 +23,7 @@ def app(tmp_path):
         upstream_url="http://127.0.0.1:9",
     )
     store = Store(settings.database_path)
-    application = create_app(settings, store=store, transport=FakeTransport())
+    application = create_app(settings, store=store, transport=FakeTransport(), env_path=str(tmp_path / ".env"))
     application.config["TESTING"] = True
     return application, store
 
@@ -33,6 +33,12 @@ def signed_in(application):
     client = application.test_client()
     client.post("/_monitor/login", data={"password": "test-password"})
     return client
+
+
+def tmp_path_of(application):
+    from pathlib import Path
+
+    return Path(application.extensions["soc_employee_sm"].env_path).parent
 
 
 def test_every_registry_field_exists_on_settings():
@@ -49,7 +55,8 @@ def test_the_page_lists_every_group_and_the_server_only_values(app):
     for group in settings_registry.groups():
         assert group["title"].encode() in page.data
     assert b"Set on the server" in page.data
-    assert b"TELEGRAM_BOT_TOKEN" in page.data
+    assert b"Telegram bot token" in page.data
+    assert b"Admin password" in page.data
 
 
 def test_a_change_from_the_console_applies_without_a_restart(app):
@@ -74,6 +81,7 @@ def test_a_change_from_the_console_applies_without_a_restart(app):
     assert context.settings.console_lock_attempts == 3
     assert context.settings.log_watch_enabled is True
     assert context.settings.upstream_url == "https://site.example"
+    assert "UPSTREAM_URL=https://site.example" in (tmp_path_of(application) / ".env").read_text()
     assert context.settings.packet_capture_enabled is False
     assert any(entry["action"] == "settings.update" for entry in store.audit_entries(limit=10))
 
@@ -99,7 +107,7 @@ def test_a_bad_upstream_is_refused(app):
         "alert_min_severity": "high",
         "upstream_url": "not-a-url",
     })
-    assert b"UPSTREAM_URL" in response.data
+    assert b"http:// or https://" in response.data
 
 
 def test_the_console_lists_the_log_and_packet_switches(app):
