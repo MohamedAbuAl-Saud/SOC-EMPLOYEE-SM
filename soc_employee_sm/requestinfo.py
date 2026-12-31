@@ -7,11 +7,21 @@ from flask import request
 from .payload import RequestParts, flatten_headers
 
 
+LOCAL_NETWORKS = tuple(
+    ipaddress.ip_network(value)
+    for value in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10")
+)
+
+
 def _is_local_peer():
     try:
-        return ipaddress.ip_address(request.remote_addr or "").is_loopback or ipaddress.ip_address(request.remote_addr or "").is_private
+        address = ipaddress.ip_address(request.remote_addr or "")
     except ValueError:
         return False
+    for network in LOCAL_NETWORKS:
+        if address.version == network.version and address in network:
+            return True
+    return False
 
 
 def client_ip(settings):

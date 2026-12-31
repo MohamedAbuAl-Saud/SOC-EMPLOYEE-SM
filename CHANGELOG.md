@@ -28,8 +28,9 @@ Four additions that turn alerting into a SOC workflow. Everything from 1.0.1 sta
 - New `docs/security.md`: what the engine does with hostile input, what was measured, what is still a limit.
 - Regex safety: a bracket-aware scanner refuses backreferences, nested unbounded quantifiers and oversized patterns at load and at save, and every value is capped at 8192 characters before a pattern sees it. Three shipped rules (`probe-phpunit`, `sqli-hex-encoded`, `cmd-reverse-shell`) were rewritten with counted repetition. Worst case measured: 9.6 ms for one request through all 69 rules.
 - Request guards: a header block over 64 headers, 8192 bytes or one value over 8192 characters is refused with 431; `Content-Length` with `Transfer-Encoding` is refused with 400 as a smuggling attempt. New settings `MAX_HEADER_COUNT`, `MAX_HEADER_BYTES`, `MAX_LINE_LENGTH`.
-- The console: CSRF token on every change (form field or `X-CSRF-Token`), `HttpOnly` and `SameSite=Lax` session cookie, `X-Forwarded-For` honoured only from a loopback or private peer.
-- 24 new tests in `tests/test_security.py`.
+- The console: CSRF token on every change (form field or `X-CSRF-Token`), `HttpOnly` and `SameSite=Lax` session cookie.
+- `X-Forwarded-For` and `X-Real-IP` are honoured only from loopback, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `fc00::/7` or `fe80::/10`. The previous check used `ipaddress.is_private`, which also accepts the documentation ranges and carrier-grade NAT, so a peer in those ranges could choose the address an incident was recorded against.
+- 27 new tests in `tests/test_security.py`, including three that read the recorded client address out of the database rather than trusting a variable.
 
 **Host and Windows log sources**
 

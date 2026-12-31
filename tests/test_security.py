@@ -139,14 +139,36 @@ def test_an_admin_post_with_the_token_is_accepted(app):
     assert response.status_code == 200
 
 
+def _probe_ip(application, store, peer, forwarded):
+    client = application.test_client()
+    response = client.get("/.env", headers={"User-Agent": "curl/8", "X-Forwarded-For": forwarded}, environ_base={"REMOTE_ADDR": peer})
+    assert response.status_code in (200, 502)
+    rows, _total = store.search(rule_id="probe-env-file", hours=1, limit=1)
+    assert rows, "the probe rule recorded nothing"
+    return rows[0]["ip"]
+
+
 def test_forwarded_for_is_ignored_from_a_public_peer(app):
+    application, store = app
+    assert _probe_ip(application, store, "8.8.8.8", "10.0.0.5") == "8.8.8.8"
+
+
+def test_forwarded_for_is_ignored_from_a_documentation_range_peer(app):
+    application, store = app
+    assert _probe_ip(application, store, "198.51.100.99", "10.0.0.5") == "198.51.100.99"
+
+
+def test_forwarded_for_is_honoured_from_a_local_proxy(app):
+    application, store = app
+    assert _probe_ip(application, store, "127.0.0.1", "203.0.113.77") == "203.0.113.77"
+
+
+def test_changing_an_incident_state_needs_a_csrf_token(app):
     application, _ = app
     client = application.test_client()
-    response = client.get("/_monitor/login", environ_base={"REMOTE_ADDR": "198.51.100.99"}, headers={"X-Forwarded-For": "10.0.0.5"})
-    assert response.status_code == 200
-    guard = application.extensions["soc_employee_sm"].console_guard
-    guard.failure("198.51.100.99")
-    assert guard.attempts("198.51.100.99") == 1
+    client.post("/_monitor/login", data={"password": "test-password"})
+    response = client.post("/_monitor/incident/1/state", data={"csrf": "wrong-token", "state": "handled"})
+    assert response.status_code == 400
 
 
 def test_the_session_cookie_is_hardened(app):

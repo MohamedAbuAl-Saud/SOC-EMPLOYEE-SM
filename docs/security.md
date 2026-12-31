@@ -111,19 +111,142 @@ The console is the part of the monitor that can change the monitor, so it is tre
 - **Session cookie.** `HttpOnly`, `SameSite=Lax`, signed with `SECRET_KEY`, and the session is cleared and re-issued at login, so a session fixed before sign-in is worthless after it.
 - **The rule editor is the only way to add code.** It validates the id, the category, the severity, the ATT&CK technique, the structural check and the pattern (compiled, then checked by `safe_regex`) before anything is written. Custom rules are written as `rules/custom-<id>.json`; shipped rules can be switched off but never overwritten or deleted. Every change is audited with the owner, the time, the address and the before-and-after value.
 - **Nothing in the console renders unescaped input.** Event payloads, log lines, user agents and addresses are escaped in every template.
-- **Forwarded headers are trusted only from a proxy.** `X-Forwarded-For` is honoured only when the peer is loopback or a private address, so a visitor cannot choose the address an incident is recorded against, or dodge a block, by sending the header themselves.
+- **Forwarded headers are trusted only from a proxy.** `X-Forwarded-For` and `X-Real-IP` are honoured only when the peer is on a network a proxy can legitimately live on: loopback, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7` or `fe80::/10`. Any other peer is recorded by its own address whatever headers it sends, so a visitor cannot choose the address an incident is recorded against or dodge a block. The list is explicit rather than "anything Python calls private", because Python's `ipaddress` also marks the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) and carrier-grade NAT (`100.64.0.0/10`) as private; those are not networks your proxy lives on.
 
 **Honest limits.** Sign-in is a password and nothing else: no second factor, no username to narrow an attempt, so a password that leaks opens the console, and the lockout and the 48-hour block are the only things that slow an attacker down. The audit log records the account that acted, but every account shares the same sign-in form. The console and the site share an address, so a console block also blocks the site for that address, which is deliberate but is a blunt instrument. And the console is only as private as its path (`DASHBOARD_PATH`) and the TLS in front of it.
 
 ---
 
-## 6. What still leaves the machine
+## 6. Proof: CSRF and X-Forwarded-For, in tests and live
+
+Claims are worth what the evidence behind them is worth, so this section is the tests, the assertions, and a real run against a running instance.
+
+### The tests
+
+In `tests/test_security.py`, quoted from the file:
+
+```python
+def test_admin_posts_need_a_csrf_token(app):
+    application, _ = app
+    client = application.test_client()
+    client.post("/_monitor/login", data={"password": "test-password"})
+    response = client.post("/_monitor/admin/settings", data={"csrf": "", "mode": "alert"})
+    assert response.status_code == 400
+
+
+def test_an_admin_post_with_the_token_is_accepted(app):
+    application, _ = app
+    client = application.test_client()
+    client.post("/_monitor/login", data={"password": "test-password"})
+    with client.session_transaction() as session:
+        token = session["csrf"]
+    response = client.post("/_monitor/admin/settings", data={"csrf": token, "mode": "alert", "alert_min_severity": "high", "upstream_url": "https://site.example"}, follow_redirects=True)
+    assert response.status_code == 200
+
+
+def test_changing_an_incident_state_needs_a_csrf_token(app):
+    application, _ = app
+    client = application.test_client()
+    client.post("/_monitor/login", data={"password": "test-password"})
+    response = client.post("/_monitor/incident/1/state", data={"csrf": "wrong-token", "state": "handled"})
+    assert response.status_code == 400
+
+
+def _probe_ip(application, store, peer, forwarded):
+    client = application.test_client()
+    response = client.get("/.env", headers={"User-Agent": "curl/8", "X-Forwarded-For": forwarded}, environ_base={"REMOTE_ADDR": peer})
+    assert response.status_code in (200, 502)
+    rows, _total = store.search(rule_id="probe-env-file", hours=1, limit=1)
+    assert rows, "the probe rule recorded nothing"
+    return rows[0]["ip"]
+
+
+def test_forwarded_for_is_ignored_from_a_public_peer(app):
+    application, store = app
+    assert _probe_ip(application, store, "8.8.8.8", "10.0.0.5") == "8.8.8.8"
+
+
+def test_forwarded_for_is_ignored_from_a_documentation_range_peer(app):
+    application, store = app
+    assert _probe_ip(application, store, "198.51.100.99", "10.0.0.5") == "198.51.100.99"
+
+
+def test_forwarded_for_is_honoured_from_a_local_proxy(app):
+    application, store = app
+    assert _probe_ip(application, store, "127.0.0.1", "203.0.113.77") == "203.0.113.77"
+```
+
+The `X-Forwarded-For` tests do not inspect a variable: they send a request that trips the `.env` probe rule, then read the client address **out of the stored event**, which is the address that will appear in an incident, an alert and a block decision.
+
+### The test run
+
+```
+$ python3 -m pytest tests/test_security.py -o addopts="" -v -k "csrf or forwarded or admin_post"
+collected 27 items / 21 deselected / 6 selected
+
+tests/test_security.py::test_admin_posts_need_a_csrf_token PASSED        [ 16%]
+tests/test_security.py::test_an_admin_post_with_the_token_is_accepted PASSED [ 33%]
+tests/test_security.py::test_forwarded_for_is_ignored_from_a_public_peer PASSED [ 50%]
+tests/test_security.py::test_forwarded_for_is_ignored_from_a_documentation_range_peer PASSED [ 66%]
+tests/test_security.py::test_forwarded_for_is_honoured_from_a_local_proxy PASSED [ 83%]
+tests/test_security.py::test_changing_an_incident_state_needs_a_csrf_token PASSED [100%]
+
+======================= 6 passed, 21 deselected in 0.72s =======================
+```
+
+### The live run
+
+A real instance, gunicorn with one worker and four threads on `127.0.0.1:8793`, the shipped rules, a fresh database. `curl` is a real TCP client; the `HTTP` numbers are the status codes it received, and `stored event` is the row read back out of SQLite afterwards.
+
+```
+--- 1. X-Forwarded-For from a loopback peer (real TCP socket, curl)
+$ curl -A "<browser UA>" -H "X-Forwarded-For: 203.0.113.77" http://127.0.0.1:8793/.env
+   HTTP 502
+   stored event: rule=probe-env-file  ip=203.0.113.77
+
+--- 2. X-Forwarded-For from a public peer (full WSGI request, peer 8.8.8.8)
+   HTTP 502
+   stored event: rule=probe-env-file  ip=8.8.8.8
+
+--- 3. X-Forwarded-For from a documentation-range peer (198.51.100.99)
+   HTTP 502
+   stored event: rule=probe-env-file  ip=198.51.100.99
+
+--- 4. CSRF on a state-changing console route
+$ curl -c cj -d "password=demo-owner-pass" http://127.0.0.1:8793/_monitor/login
+   HTTP 302
+$ curl -b cj -X POST -d "mode=alert" http://127.0.0.1:8793/_monitor/admin/settings
+   HTTP 400   (no csrf field)
+$ curl -b cj -X POST -d "csrf=not-the-token&mode=alert" http://127.0.0.1:8793/_monitor/admin/settings
+   HTTP 400   (wrong token)
+$ token=$(curl -s -b cj http://127.0.0.1:8793/_monitor/admin/settings | grep -o 'name="csrf" value="[^"]*"')
+   token = b7rQhGfftil1n_bL1U_GszXZHIF8m829
+$ curl -b cj -X POST -d "csrf=$token&mode=alert" http://127.0.0.1:8793/_monitor/admin/settings
+   HTTP 302   (the session's own token)
+$ curl -b cj -X POST -d "csrf=wrong&state=handled" http://127.0.0.1:8793/_monitor/incident/1/state
+   HTTP 400   (incident state, wrong token)
+$ curl -b cj -X POST -d "csrf=$token&state=handled" http://127.0.0.1:8793/_monitor/incident/1/state
+   HTTP 302   (incident state, right token)
+```
+
+The 502s are the upstream: the demonstration instance has no site behind it, so the proxy fails, records the event anyway and answers with a clean error page. That is the intended behaviour and it does not affect the address that was recorded.
+
+**Two honest notes about the environment.** A single machine has no public interface, so cases 2 and 3 set the peer address at the WSGI layer instead of over a socket: the request still goes through the entire application, including the header guard, the rules, the pipeline and the database, and only `REMOTE_ADDR` is supplied. Case 1 is a genuine TCP connection from loopback. A peer that is genuinely public cannot be produced on one host.
+
+**Two things this exercise found and fixed, which is why it was worth doing.**
+
+1. The old version of the forwarded-for test asserted nothing: it called `guard.failure("198.51.100.99")` itself and then asserted the counter it had just written. It would have passed with the protection removed entirely. It is replaced by the three tests above, which read the recorded address.
+2. The old trust check used `ipaddress.ip_address(peer).is_private`, and Python returns `True` for the documentation ranges. The old test's "public peer", `198.51.100.99`, was therefore being treated as a trusted proxy, and so would any host in `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` or `100.64.0.0/10`. The check now names the networks a proxy actually lives on, and `test_forwarded_for_is_ignored_from_a_documentation_range_peer` holds it there.
+
+---
+
+## 7. What still leaves the machine
 
 Nothing, by default. Three optional paths, each off or opt-in and each listed in the README: Telegram alerts (request snippets in the alert text), Gemini analysis (request context to Google), and the country lookup (the address to `ip-api.com`, once per new address, cached). There is no telemetry.
 
 ---
 
-## 7. What is still a limit
+## 8. What is still a limit
 
 Said plainly, because a security document that ends with "safe" is not worth reading.
 
@@ -138,13 +261,13 @@ Said plainly, because a security document that ends with "safe" is not worth rea
 
 ---
 
-## 8. Re-running the checks
+## 9. Re-running the checks
 
 ```bash
 pip install pytest && python -m pytest tests/test_security.py -v
 ```
 
-Twenty-four tests, in six groups:
+Twenty-seven tests, in seven groups:
 
 | Group | Tests |
 | --- | --- |
@@ -154,8 +277,8 @@ Twenty-four tests, in six groups:
 | A risky pattern cannot be saved from the editor | 1 |
 | Matching is bounded for a huge input | 1 |
 | Request guards: too many headers, oversized headers, one overlong header, length with encoding, the health endpoint after a rejection | 5 |
-| CSRF: an admin POST without the token is refused, with the token is accepted | 2 |
-| `X-Forwarded-For` ignored from a public peer | 1 |
+| CSRF: an admin POST without the token is refused, with the token is accepted, an incident state change with a wrong token is refused | 3 |
+| `X-Forwarded-For` ignored from a public peer, ignored from a documentation-range peer, honoured from a local proxy | 3 |
 | The session cookie is hardened | 1 |
 | Every admin route requires the owner, signed in or not | 2 |
 

@@ -465,7 +465,7 @@ The monitor sits in front of your site, so the engine itself has to survive host
 
 - **Regular expressions.** A bracket-aware scanner refuses backreferences, nested unbounded quantifiers and oversized patterns, both when rules load and when one is saved from the editor. Every value is capped at 8192 characters before a pattern sees it. Measured worst case: 9.6 ms for one request through all 69 rules, on deliberately hostile 8 KB input.
 - **Request guards.** A header block over 64 headers, 8192 bytes, or one value over 8192 characters is refused with 431. `Content-Length` together with `Transfer-Encoding` is refused with 400, because that is how request smuggling is built.
-- **The console.** A CSRF token on every change, `HttpOnly` and `SameSite=Lax` session cookies, scrypt password hashes, a lockout after five wrong passwords, and a 48-hour block when a console request matches a rule. `X-Forwarded-For` is honoured only from a loopback or private proxy, so a visitor cannot choose the address an incident is recorded against.
+- **The console.** A CSRF token on every change, `HttpOnly` and `SameSite=Lax` session cookies, scrypt password hashes, a lockout after five wrong passwords, and a 48-hour block when a console request matches a rule. `X-Forwarded-For` is honoured only from a proxy on loopback or a private network, so a visitor cannot choose the address an incident is recorded against.
 - **Honest limits.** The regex check catches the shapes that cause catastrophic backtracking in practice, not every slow pattern; slow clients need a front proxy with header and body timeouts; and nothing here has been through an external penetration test.
 
 ---
@@ -476,7 +476,7 @@ The monitor sits in front of your site, so the engine itself has to survive host
 pip install pytest && python -m pytest
 ```
 
-391 tests, grouped by what they protect:
+394 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -509,7 +509,7 @@ pip install pytest && python -m pytest
 | Password sign-in: hashing, roles, refusal of analysts | 9 |
 | PDF case file: sections, escaping, credit on every page | 6 |
 | Server log monitoring: nginx, Apache, Caddy JSON, auth | 9 |
-| Security of the engine: regex safety, request guards, CSRF, cookie | 24 |
+| Security of the engine: regex safety, request guards, CSRF, address trust, cookie | 27 |
 | Terminal interface: views, rendering, snapshot mode | 8 |
 
 ---
@@ -541,7 +541,7 @@ soc-employee-sm/
 │   └── preview.py        print the exact Telegram text for a stored event
 ├── rules/                seven documented rule files
 ├── client/soc-watch.js   browser error reporter for app-level errors
-├── tests/                391 tests
+├── tests/                394 tests
 ├── install.sh            the guided installer
 ├── soc-employee-sm        the maintenance command
 ├── samples/              demo site, attack and benign traffic, benchmark
