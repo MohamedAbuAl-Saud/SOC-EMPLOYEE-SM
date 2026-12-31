@@ -470,3 +470,6 @@ table.table td {
 .settingfield input:not([type]) {
   width: 100%;
 }
+
+.panel.narrow { max-width: 560px; margin: 32px auto; }
+.hint { color: var(--muted); font-size: 12px; margin-top: 12px; }
