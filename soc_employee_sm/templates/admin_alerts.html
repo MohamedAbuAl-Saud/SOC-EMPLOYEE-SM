@@ -1,0 +1,54 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Alert switches &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>Alert switches</h2>
+    <span class="sub">one switch per alert type, applied to the console inbox and Telegram together</span>
+  </div>
+  <p class="sub">A muted type is still detected, recorded and kept. It stops raising an alert: it leaves the open inbox and no Telegram message is sent. Nothing is deleted by muting.</p>
+  <form method="post" action="{{ prefix }}/admin/alerts">
+    <div class="grid two">
+      <div>
+        <h3>Alert types</h3>
+        <ul class="switchlist">
+          {% for name, label in policy.label.items() %}
+          <li>
+            <label><input type="checkbox" name="category" value="{{ name }}" {{ 'checked' if policy.categories[name] }}> {{ label }}</label>
+            <span class="state {{ 'on' if policy.categories[name] else 'off' }}">{{ 'on' if policy.categories[name] else 'muted' }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h3>Severity</h3>
+        <ul class="switchlist">
+          {% for name in ['low', 'medium', 'high', 'critical'] %}
+          <li>
+            <label><input type="checkbox" name="severity" value="{{ name }}" {{ 'checked' if policy.severities[name] }}> {{ policy.severity_label[name] }}</label>
+            <span class="state {{ 'on' if policy.severities[name] else 'off' }}">{{ 'on' if policy.severities[name] else 'muted' }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        <h3>Telegram</h3>
+        <dl class="facts">
+          <dt>Sent</dt><dd>{{ notifier.sent }}</dd>
+          <dt>Failed</dt><dd>{{ notifier.failed }}</dd>
+          <dt>Grouped or muted</dt><dd>{{ notifier.skipped }}</dd>
+        </dl>
+      </div>
+    </div>
+    <button type="submit">Save the switches</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,84 @@
+{
+  "category": "xss",
+  "title": "Cross-site scripting",
+  "description": "Markup and script fragments that only make sense when the attacker wants the browser to run their code.",
+  "targets": [
+    "path",
+    "query",
+    "body",
+    "cookie"
+  ],
+  "decode": true,
+  "rules": [
+    {
+      "id": "xss-script-tag",
+      "name": "Script tag",
+      "severity": "high",
+      "description": "A script element anywhere in the request, in any letter case, with or without spaces.",
+      "pattern": "(?i)<\\s*script\\b"
+    },
+    {
+      "id": "xss-event-handler",
+      "name": "Inline event handler",
+      "severity": "high",
+      "description": "An on* attribute that runs JavaScript, such as onerror or onmouseover.",
+      "pattern": "(?i)\\bon(?:error|load|mouseover|mouseenter|focus|blur|click|submit|toggle|animationstart|pointerover|pointerdown|wheel)\\s*="
+    },
+    {
+      "id": "xss-javascript-uri",
+      "name": "javascript: URI",
+      "severity": "high",
+      "description": "A javascript: URL, which runs code when a victim follows the link or the browser loads it.",
+      "pattern": "(?i)javascript\\s*:"
+    },
+    {
+      "id": "xss-embedded-frame",
+      "name": "Embedded frame or plugin",
+      "severity": "medium",
+      "description": "iframe, object, embed or frame elements, the usual container for a page the attacker controls.",
+      "pattern": "(?i)<\\s*(?:iframe|frame|object|embed|applet)\\b"
+    },
+    {
+      "id": "xss-svg-payload",
+      "name": "SVG element with an event handler",
+      "severity": "high",
+      "description": "SVG markup combined with an event attribute, a payload that survives many filters.",
+      "pattern": "(?i)<\\s*svg\\b[^>]{0,120}\\bon\\w+\\s*="
+    },
+    {
+      "id": "xss-media-event",
+      "name": "Media tag with an event handler",
+      "severity": "high",
+      "description": "img, body, input, video and similar tags that carry an event attribute.",
+      "pattern": "(?i)<\\s*(?:img|body|input|details|marquee|video|audio|source|table|div|a)\\b[^>]{0,160}\\bon\\w+\\s*="
+    },
+    {
+      "id": "xss-document-object",
+      "name": "Document object access",
+      "severity": "high",
+      "description": "Code that reads the cookie jar or writes into the page, the goal of most script injections.",
+      "pattern": "(?i)\\bdocument\\s*\\.\\s*(?:cookie|domain|write|location)\\b"
+    },
+    {
+      "id": "xss-alert-call",
+      "name": "Alert, prompt or confirm call",
+      "severity": "medium",
+      "description": "Dialog calls used in proof-of-concept payloads; harmless alone but rare in normal traffic.",
+      "pattern": "(?i)\\b(?:alert|prompt|confirm)\\s*\\(\\s*(?:document|window|1|'|\\\"|`)"
+    },
+    {
+      "id": "xss-escaped-markup",
+      "name": "Unicode escaped markup",
+      "severity": "medium",
+      "description": "Script tags written with \\u003c or \\x3c escapes to slip past filters that only look for a literal angle bracket.",
+      "pattern": "(?i)(?:\\\\u003c|\\\\x3c)\\s*script"
+    },
+    {
+      "id": "xss-template-injection",
+      "name": "Client-side template expression",
+      "severity": "low",
+      "description": "Angular and Vue style template expressions, used when the payload is evaluated by the front end instead of the server.",
+      "pattern": "(?i)\\{\\{\\s*(?:constructor|__proto__|alert|confirm|prompt)\\b"
+    }
+  ]
+}

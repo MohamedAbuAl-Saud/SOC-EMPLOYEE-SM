@@ -1,0 +1,22 @@
+# SOC-EMPLOYEE-SM
+# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+services:
+  monitor:
+    image: soc-employee-sm:1.0.1
+    build: ..
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      UPSTREAM_URL: https://mohamed-abualsaud.vercel.app
+      LISTEN_PORT: "8080"
+      TRUST_PROXY_HEADERS: "true"
+      DATABASE_PATH: /data/events.db
+      LOG_WATCH_ENABLED: "true"
+      LOG_SOURCES: /logs/nginx/access.log,/logs/nginx/error.log,/logs/auth/auth.log
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+      - /var/log/nginx:/logs/nginx:ro
+      - /var/log:/logs/auth:ro

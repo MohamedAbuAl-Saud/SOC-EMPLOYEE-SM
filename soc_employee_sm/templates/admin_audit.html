@@ -1,0 +1,51 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Audit log &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head"><h2>Audit log</h2><span class="sub">append-only: every login and admin action</span></div>
+  <form class="filters" method="get">
+    <select name="actor">
+      <option value="">Any actor</option>
+      {% for name in actors %}<option value="{{ name }}" {{ 'selected' if actor == name }}>{{ name }}</option>{% endfor %}
+    </select>
+    <select name="action">
+      <option value="">Any action</option>
+      {% for name in actions %}<option value="{{ name }}" {{ 'selected' if action == name }}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+  </form>
+  {% if entries %}
+  <table class="grid log">
+    <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th><th>IP</th></tr></thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td class="mono">{{ entry.ts|local }}</td>
+        <td>{{ entry.actor }}</td>
+        <td><span class="kind {{ 'attack' if 'failure' in entry.action else 'error' }}">{{ entry.action }}</span></td>
+        <td>{{ entry.target or '-' }}</td>
+        <td class="snippet">{{ entry.detail or '-' }}</td>
+        <td class="mono">{{ entry.ip or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">No audit entries</p>
+    <p class="empty-hint">Logins and admin actions are recorded here.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

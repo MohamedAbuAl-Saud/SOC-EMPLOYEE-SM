@@ -1,0 +1,67 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Accounts &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head"><h2>Accounts and roles</h2><span class="sub">owner: everything · analyst: read-only</span></div>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <table class="grid">
+    <thead><tr><th>User</th><th>Role</th><th>State</th><th>Created</th><th>Last login</th><th></th></tr></thead>
+    <tbody>
+      {% for account in accounts %}
+      <tr>
+        <td>{{ account.username }}</td>
+        <td><span class="sev {{ 'high' if account.role == 'owner' else 'low' }}">{{ account.role }}</span></td>
+        <td>{{ 'active' if account.active else 'disabled' }}</td>
+        <td class="mono">{{ account.created_at }}</td>
+        <td class="mono">{{ account.last_login or '-' }}</td>
+        <td>
+          {% if account.username != username %}
+          <form method="post" class="inline">
+            <input type="hidden" name="username" value="{{ account.username }}">
+            <input type="hidden" name="active" value="{{ '0' if account.active else '1' }}">
+            <button name="action" value="toggle" class="small ghost">{{ 'Disable' if account.active else 'Enable' }}</button>
+          </form>
+          {% else %}<span class="sub">you</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <div class="panel-head"><h2>Create an account</h2></div>
+    <form method="post" class="stackform">
+      <input type="hidden" name="action" value="create">
+      <label>Username<input name="username" autocomplete="off" required minlength="3"></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <label>Role
+        <select name="role">
+          {% for role in roles %}<option value="{{ role }}">{{ role }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit">Create account</button>
+    </form>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Reset a password</h2></div>
+    <form method="post" class="stackform">
+      <input type="hidden" name="action" value="password">
+      <label>Username<input name="username" autocomplete="off" required></label>
+      <label>New password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <button type="submit">Change password</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

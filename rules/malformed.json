@@ -1,0 +1,69 @@
+{
+  "category": "malformed",
+  "title": "Malformed and oversized requests",
+  "description": "Structural checks that run before the pattern rules. Each one is a named check in the code.",
+  "targets": [
+    "path",
+    "query",
+    "body"
+  ],
+  "decode": false,
+  "rules": [
+    {
+      "id": "malformed-null-byte",
+      "name": "Null byte in the request",
+      "severity": "medium",
+      "description": "A null byte is used to truncate a filename or to break a filter.",
+      "structural": "null_byte"
+    },
+    {
+      "id": "malformed-control-characters",
+      "name": "Control characters in the request",
+      "severity": "medium",
+      "description": "Raw control bytes in the path, query or body, which no browser sends.",
+      "structural": "control_characters"
+    },
+    {
+      "id": "malformed-percent-encoding",
+      "name": "Broken percent encoding",
+      "severity": "low",
+      "description": "A percent sign that does not start a valid escape, often a hand written payload.",
+      "structural": "invalid_percent_encoding"
+    },
+    {
+      "id": "malformed-parameter-flood",
+      "name": "Too many parameters",
+      "severity": "low",
+      "description": "A query string with more parameters than any form produces, used to exhaust the parser.",
+      "structural": "too_many_parameters"
+    },
+    {
+      "id": "malformed-overlong-query",
+      "name": "Overlong query string",
+      "severity": "low",
+      "description": "A query string longer than the configured limit.",
+      "structural": "overlong_query"
+    },
+    {
+      "id": "malformed-header-injection",
+      "name": "Response header injection attempt",
+      "severity": "high",
+      "description": "A carriage return or line feed next to a header name, trying to add a header to the response.",
+      "structural": "header_injection"
+    },
+    {
+      "id": "malformed-oversized-body",
+      "name": "Request body too large",
+      "severity": "medium",
+      "description": "A body above MAX_BODY_BYTES, which the proxy refuses to read.",
+      "structural": "oversized_body"
+    },
+    {
+      "id": "malformed-double-encoded",
+      "name": "Double encoded payload",
+      "severity": "high",
+      "description": "Payload markers encoded twice, a filter evasion technique.",
+      "structural": "double_encoded_payload"
+    }
+  ]
+}

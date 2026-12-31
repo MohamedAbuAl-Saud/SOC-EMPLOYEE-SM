@@ -1,0 +1,189 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Incident #{{ incident.id }} &middot; SOC-EMPLOYEE-SM{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a class="active" href="{{ prefix }}/incidents">Incidents</a>
+  {% if is_owner %}<a href="{{ prefix }}/admin/status">Admin</a>{% endif %}
+  <span class="who"><span class="avatar">{{ user[0]|upper }}</span>{{ user }}</span>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2><span class="sev {{ incident.severity }}">{{ incident.severity }}</span> Incident #{{ incident.id }} &middot; {{ incident.title }}</h2>
+    <span class="actions-inline">
+      {% if incident.escalated %}<a class="link" href="{{ prefix }}/incident/{{ incident.id }}/report.pdf">Download PDF report</a>{% endif %}
+      <span class="state {{ incident.state }}">{{ incident.state_label }}</span>
+    </span>
+  </div>
+  <p class="escalation {{ 'on' if incident.escalated else 'off' }}">
+    {% if incident.escalated %}<strong>Escalated</strong> &middot; {{ incident.escalation_reason }}{% else %}<strong>Not escalated</strong> &middot; {{ incident.escalation_reason }} (no alert, no report){% endif %}
+  </p>
+  <div class="grid two">
+    <dl class="facts">
+      <dt>Kind</dt><dd>{{ incident.kind_label }}</dd>
+      <dt>Rule</dt><dd class="mono">{{ incident.rule_id }}</dd>
+      <dt>Client</dt><dd>{{ incident.ip }}{% if incident.country %} &middot; {{ incident.country }} ({{ incident.country_code }}){% endif %}</dd>
+      <dt>Path</dt><dd class="mono">{{ incident.path or '-' }}</dd>
+      <dt>Events</dt><dd>{{ incident.count }}</dd>
+      <dt>Opened</dt><dd class="mono">{{ incident.opened_at|local }}</dd>
+      <dt>Last event</dt><dd class="mono">{{ incident.updated_at|local }}</dd>
+    </dl>
+    <div class="explain">
+      <h3>What was attempted</h3>
+      <p class="arabic">{{ incident.text.summary }}</p>
+      <h3>Recommended actions</h3>
+      <p class="arabic">{{ incident.text.action }}</p>
+      {% if analysis %}
+      <h3>AI analysis</h3>
+      <p class="analysis">{{ analysis }}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if can_set_state %}
+  <form method="post" action="{{ prefix }}/incident/{{ incident.id }}/state" class="inline actions">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ prefix }}/incident/{{ incident.id }}">
+    <button name="state" value="handled">Mark handled</button>
+    <button name="state" value="ignored" class="ghost">Ignore</button>
+    <button name="state" value="open" class="ghost">Reopen</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <div class="panel-head"><h2>Source</h2><span class="sub">where it came from</span></div>
+    <dl class="facts">
+      <dt>Address</dt><dd class="mono">{{ source.ip or 'internal' }}</dd>
+      <dt>Country</dt><dd>{{ source.country or 'not resolved' }}{% if source.code %} ({{ source.code }}){% endif %}</dd>
+      <dt>Events from this address</dt><dd>{{ source.events }} in the last 7 days</dd>
+      <dt>First seen</dt><dd class="mono">{{ source.first|local or '-' }}</dd>
+      <dt>Last seen</dt><dd class="mono">{{ source.last|local or '-' }}</dd>
+      <dt>User agent</dt><dd class="mono snippet">{{ source.agents[0] if source.agents else 'not sent' }}</dd>
+      <dt>Other user agents</dt><dd class="mono snippet">{{ source.agents[1:]|join(' | ') if source.agents|length > 1 else 'none' }}</dd>
+    </dl>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Detection</h2><span class="sub">which rule fired and on what</span></div>
+    <dl class="facts">
+      <dt>Rule</dt><dd class="mono">{{ incident.rule_id }}</dd>
+      <dt>Name</dt><dd>{{ rule.name if rule else incident.rule_name }}</dd>
+      <dt>Category</dt><dd>{{ incident.category }}</dd>
+      <dt>Severity</dt><dd><span class="sev {{ incident.severity }}">{{ incident.severity }}</span></dd>
+      <dt>Matched in</dt><dd>{{ request_row.target if request_row else 'request' }}</dd>
+      <dt>Why it fired</dt><dd>{{ rule.description if rule else 'The rule matched this request.' }}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>The request as received</h2>
+    <span class="sub">exactly what the monitor saw, before anything was forwarded</span>
+  </div>
+  {% if request_row %}
+  <pre class="raw" id="raw-request">{{ request_row.method }} {{ request_row.url or request_row.path }}{% if request_row.query and not request_row.url %}
+?{{ request_row.query }}{% endif %}
+
+{{ request_row.headers or 'no headers were captured' }}{% if request_row.body %}
+
+{{ request_row.body }}{% endif %}</pre>
+  <button type="button" class="ghost" onclick="navigator.clipboard.writeText(document.getElementById('raw-request').innerText).then(function(){var b=document.getElementById('copy-note');b.textContent='Copied.';});">Copy the raw request</button>
+  <span class="sub" id="copy-note"></span>
+  <p class="sub">Evidence the rule matched on: <span class="mono">{{ request_row.target or 'request' }}</span> &rarr; <span class="mono snippet">{{ request_row.snippet or '-' }}</span></p>
+  <p class="sub">Received at <span class="mono">{{ request_row.ts|local }}</span> &middot; answered with status <span class="mono">{{ request_row.status_code or 'not recorded' }}</span></p>
+  {% else %}
+  <p class="empty">No request was captured for this incident.</p>
+  {% endif %}
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <div class="panel-head"><h2>Related activity from this source</h2><span class="sub">{{ related_total }} events in 7 days</span></div>
+    {% if related %}
+    <table class="table">
+      <thead><tr><th>Rule</th><th>Severity</th><th>Events</th><th>Paths</th><th>Last seen</th></tr></thead>
+      <tbody>
+        {% for row in related %}
+        <tr>
+          <td>{{ row.rule_name }}<div class="sub mono">{{ row.rule_id }}</div></td>
+          <td><span class="sev {{ row.severity }}">{{ row.severity }}</span></td>
+          <td class="num">{{ row.count }}</td>
+          <td class="mono snippet">{{ row.paths|join(', ') }}</td>
+          <td class="mono">{{ row.last|local }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No other events from this source in the last 7 days.</p>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Action taken</h2><span class="sub">what the monitor did with the request</span></div>
+    <dl class="facts">
+      <dt>Requests</dt><dd>{{ incident.count }} in this incident, {{ action_label }}</dd>
+      <dt>Escalation</dt><dd>{{ 'escalated, alerted' if incident.escalated else 'below the alert bar, recorded only' }}</dd>
+      <dt>Address block</dt><dd>{% if source.block %}blocked until <span class="mono">{{ source.block.expires_at }}</span> UTC ({{ source.block.reason }}){% else %}not blocked{% endif %}</dd>
+      <dt>Report</dt><dd>{% if incident.escalated %}<a href="{{ prefix }}/incident/{{ incident.id }}/report.pdf">PDF case file available</a>{% else %}no report, the incident did not clear the bar{% endif %}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Analyst team</h2><span class="sub">triage &rarr; investigation &rarr; intel &rarr; reporting</span></div>
+  {% if findings %}
+  <ol class="team">
+    {% for finding in findings %}
+    <li>
+      <span class="stage">{{ finding.analyst }}</span>
+      <span class="sev {{ 'critical' if finding.verdict == 'malicious' else ('medium' if finding.verdict == 'suspicious' else 'low') }}">{{ finding.verdict }}</span>
+      <span class="mono">{{ finding.score }}/100</span>
+      <span class="mono time">{{ finding.created_at|local }}</span>
+      <p class="arabic">{{ finding.detail }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">The team is still working</p>
+    <p class="empty-hint">Findings appear here as each stage concludes.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Timeline</h2><span class="sub">{{ events|length }} events</span></div>
+  <ol class="timeline">
+    {% for event in events %}
+    <li>
+      <span class="mono time">{{ event.ts|local }}</span>
+      <span class="kind {{ event.kind }}">{{ event.kind }}</span>
+      <a href="{{ prefix }}/event/{{ event.id }}">{{ event.rule_name }}</a>
+      <span class="mono">{{ event.method }} {{ event.path }}</span>
+      <span class="snippet">{{ event.snippet }}</span>
+      <span class="action {{ event.action }}">{{ event.action }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% if is_owner %}
+<section class="panel">
+  <div class="panel-head"><h2>Delete this incident</h2><span class="sub">the only way anything is removed</span></div>
+  <p class="sub">Deleting removes incident #{{ incident.id }}, its events and the analyst findings. The deletion is written to the audit log with your name. Nothing else in the product deletes records.</p>
+  <form method="post" action="{{ prefix }}/admin/delete">
+    <input type="hidden" name="what" value="incident">
+    <input type="hidden" name="id" value="{{ incident.id }}">
+    <input type="hidden" name="next" value="{{ prefix }}/incidents">
+    <label>Type DELETE to confirm <input name="confirm" type="text" autocomplete="off" placeholder="DELETE"></label>
+    <button type="submit" class="danger">Delete incident #{{ incident.id }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

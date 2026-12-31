@@ -1,0 +1,84 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}System status &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="statusline">
+  <span class="pill {{ 'ok' if not health.down else 'bad' }}">Site {{ 'down' if health.down else 'up' }}</span>
+  <span class="pill">Mode: {{ settings.mode }}</span>
+  <span class="pill">Uptime: {{ (uptime // 3600) }}h {{ ((uptime % 3600) // 60) }}m</span>
+  <span class="pill">Requests seen: {{ requests_seen }}</span>
+  <span class="pill {{ 'ok' if analyst.enabled else 'muted' }}">Gemini {{ 'working' if analyst.enabled else 'off' }}</span>
+  <span class="pill {{ 'ok' if notifier.failed else 'muted' }}">Telegram: {{ notifier.sent }} sent, {{ notifier.failed }} failed, {{ notifier.skipped }} grouped</span>
+</section>
+
+<section class="cards">
+  <div class="card critical"><span>{{ open_counts.critical }}</span><small>critical open</small></div>
+  <div class="card high"><span>{{ open_counts.high }}</span><small>high open</small></div>
+  <div class="card medium"><span>{{ open_counts.medium }}</span><small>medium open</small></div>
+  <div class="card"><span>{{ stats.totals.get('attack', 0) }}</span><small>attack events 24h</small></div>
+  <div class="card"><span>{{ stats.totals.get('error', 0) }}</span><small>error events 24h</small></div>
+  <div class="card"><span>{{ stats.blocked }}</span><small>blocked 24h</small></div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Admin console</h2><span class="sub">signed in as {{ role }}</span></div>
+  <div class="adminlinks">
+    <a href="{{ prefix }}/admin/accounts">Accounts and roles</a>
+    <a href="{{ prefix }}/admin/rules">Rules</a>
+    <a href="{{ prefix }}/admin/alerts">Alert switches</a>
+    <a href="{{ prefix }}/admin/settings">Settings</a>
+    <a href="{{ prefix }}/admin/blocks">Blocked addresses</a>
+    <a href="{{ prefix }}/admin/audit">Audit log</a>
+    <a href="{{ prefix }}/admin/status">System status</a>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Console sign-in protection</h2><span class="sub">{{ console_policy.attempts }} wrong passwords locks the source for {{ console_policy.lock_minutes }} minutes; suspicious activity blocks it for {{ console_policy.block_hours }} hours</span></div>
+  {% if console %}
+  <table class="table">
+    <thead><tr><th>Address</th><th>Held as</th><th>Reason</th><th>Minutes left</th></tr></thead>
+    <tbody>
+      {% for row in console %}
+      <tr><td class="mono">{{ row.ip }}</td><td>{{ row.kind }}</td><td>{{ row.reason }}</td><td>{{ row.minutes }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No address is locked or blocked right now.</p>
+  {% endif %}
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <div class="panel-head"><h2>Events by severity</h2><span class="sub">last 24 hours</span></div>
+    <dl class="facts">
+      <dt>Critical</dt><dd>{{ severity.get('critical', 0) }}</dd>
+      <dt>High</dt><dd>{{ severity.get('high', 0) }}</dd>
+      <dt>Medium</dt><dd>{{ severity.get('medium', 0) }}</dd>
+      <dt>Low</dt><dd>{{ severity.get('low', 0) }}</dd>
+    </dl>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Dependencies</h2></div>
+    <dl class="facts">
+      <dt>Upstream</dt><dd>{{ settings.upstream_url }} &middot; {{ 'healthy' if not health.down else 'down' }} ({{ health.detail or 'no check yet' }})</dd>
+      <dt>Telegram</dt><dd>{{ 'enabled' if settings.telegram_enabled else 'disabled' }}</dd>
+      <dt>Gemini</dt><dd>{{ 'model ' + analyst.model if analyst.enabled else analyst.reason }}</dd>
+      <dt>AI calls this hour</dt><dd>{{ analyst.calls_last_hour }} of {{ settings.ai_max_calls_per_hour }}</dd>
+      <dt>Log watching</dt><dd>{{ 'on' if logwatch.enabled else 'off' }}{% if logwatch.enabled %} &middot; {{ logwatch.processed }} lines read, {{ logwatch.matched }} matches{% endif %}</dd>
+      <dt>Retention</dt><dd>nothing is deleted automatically; records stay until the owner deletes them</dd>
+      <dt>Database</dt><dd class="mono">{{ settings.database_path }}</dd>
+    </dl>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,223 @@
+# SOC-EMPLOYEE-SM
+# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SEVERITY_ORDER = ("low", "medium", "high", "critical")
+
+
+def _read_env_file(path):
+    values = {}
+    target = Path(path)
+    if not path or not target.exists():
+        return values
+    for raw in target.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _raw(name, default, env, file_values):
+    if name in env:
+        return env[name]
+    if name in file_values:
+        return file_values[name]
+    return default
+
+
+def _text(name, default, env, file_values):
+    return str(_raw(name, default, env, file_values))
+
+
+def _integer(name, default, env, file_values):
+    return int(str(_raw(name, default, env, file_values)).strip())
+
+
+def _decimal(name, default, env, file_values):
+    return float(str(_raw(name, default, env, file_values)).strip())
+
+
+def _flag(name, default, env, file_values):
+    return str(_raw(name, default, env, file_values)).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _sequence(name, default, env, file_values):
+    return tuple(part.strip() for part in str(_raw(name, default, env, file_values)).split(",") if part.strip())
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"
+    port: int = 8080
+    upstream_url: str = "http://127.0.0.1:9000"
+    mode: str = "alert"
+    block_status: int = 403
+    block_min_severity: str = "high"
+    dashboard_path: str = "/_monitor"
+    dashboard_username: str = "owner"
+    dashboard_password: str = "change-me"
+    secret_key: str = "change-me-too"
+    database_path: str = "data/events.db"
+    rules_dir: str = "rules"
+    trust_proxy_headers: bool = True
+    proxy_timeout: float = 15.0
+    max_body_bytes: int = 1048576
+    max_query_length: int = 4096
+    max_params: int = 64
+    snippet_length: int = 240
+    telegram_enabled: bool = False
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
+    alert_min_severity: str = "medium"
+    rule_cooldown_seconds: int = 120
+    brute_force_threshold: int = 8
+    brute_force_window_seconds: int = 300
+    login_paths: tuple = ("/login", "/signin", "/admin/login", "/wp-login.php", "/api/login", "/auth/login")
+    flood_threshold: int = 120
+    flood_window_seconds: int = 60
+    notfound_threshold: int = 25
+    notfound_window_seconds: int = 120
+    ai_enabled: bool = True
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    ai_timeout_seconds: float = 12.0
+    ai_max_calls_per_hour: int = 30
+    ai_cache_size: int = 500
+    ai_max_history_events: int = 10
+    site_key: str = ""
+    client_report_max_per_minute: int = 60
+    incident_window_minutes: int = 30
+    auto_close_minutes: int = 60
+    log_watch_enabled: bool = False
+    log_sources: str = ""
+    log_watch_interval_seconds: int = 15
+    log_max_lines_per_poll: int = 500
+    ip_blocking_enabled: bool = False
+    ip_block_threshold: int = 3
+    ip_block_minutes: int = 60
+    ip_block_window_hours: int = 24
+    geoip_enabled: bool = True
+    geoip_timeout_seconds: float = 3.0
+    digest_enabled: bool = True
+    digest_time: str = "08:00"
+    health_check_enabled: bool = True
+    health_check_path: str = "/"
+    health_check_interval_seconds: int = 60
+    health_check_timeout_seconds: float = 5.0
+    health_failure_threshold: int = 2
+    alert_categories: str = ""
+    alert_severities: str = ""
+    dashboard_page_size: int = 50
+    console_lock_attempts: int = 5
+    console_lock_minutes: int = 60
+    console_suspicious_attempts: int = 3
+    console_block_hours: int = 48
+    analyst_enabled: bool = True
+
+    def severity_at_least(self, severity, floor):
+        try:
+            return SEVERITY_ORDER.index(severity) >= SEVERITY_ORDER.index(floor)
+        except ValueError:
+            return False
+
+
+def load_settings(env_path=".env", env=None):
+    environment = dict(os.environ if env is None else env)
+    file_values = _read_env_file(env_path)
+    settings = Settings(
+        host=_text("LISTEN_HOST", Settings.host, environment, file_values),
+        port=_integer("LISTEN_PORT", Settings.port, environment, file_values),
+        upstream_url=_text("UPSTREAM_URL", Settings.upstream_url, environment, file_values).rstrip("/"),
+        mode=_text("MODE", Settings.mode, environment, file_values).strip().lower(),
+        block_status=_integer("BLOCK_STATUS", Settings.block_status, environment, file_values),
+        block_min_severity=_text("BLOCK_MIN_SEVERITY", Settings.block_min_severity, environment, file_values).strip().lower(),
+        dashboard_path=_text("DASHBOARD_PATH", Settings.dashboard_path, environment, file_values).rstrip("/"),
+        dashboard_username=_text("DASHBOARD_USERNAME", Settings.dashboard_username, environment, file_values),
+        dashboard_password=_text("DASHBOARD_PASSWORD", Settings.dashboard_password, environment, file_values),
+        secret_key=_text("SECRET_KEY", Settings.secret_key, environment, file_values),
+        database_path=_text("DATABASE_PATH", Settings.database_path, environment, file_values),
+        rules_dir=_text("RULES_DIR", Settings.rules_dir, environment, file_values),
+        trust_proxy_headers=_flag("TRUST_PROXY_HEADERS", Settings.trust_proxy_headers, environment, file_values),
+        proxy_timeout=_decimal("PROXY_TIMEOUT_SECONDS", Settings.proxy_timeout, environment, file_values),
+        max_body_bytes=_integer("MAX_BODY_BYTES", Settings.max_body_bytes, environment, file_values),
+        max_query_length=_integer("MAX_QUERY_LENGTH", Settings.max_query_length, environment, file_values),
+        max_params=_integer("MAX_PARAMS", Settings.max_params, environment, file_values),
+        snippet_length=_integer("SNIPPET_LENGTH", Settings.snippet_length, environment, file_values),
+        telegram_enabled=_flag("TELEGRAM_ENABLED", Settings.telegram_enabled, environment, file_values),
+        telegram_bot_token=_text("TELEGRAM_BOT_TOKEN", Settings.telegram_bot_token, environment, file_values),
+        telegram_chat_id=_text("TELEGRAM_CHAT_ID", Settings.telegram_chat_id, environment, file_values),
+        telegram_api_base=_text("TELEGRAM_API_BASE", Settings.telegram_api_base, environment, file_values).rstrip("/"),
+        alert_min_severity=_text("ALERT_MIN_SEVERITY", Settings.alert_min_severity, environment, file_values).strip().lower(),
+        rule_cooldown_seconds=_integer("RULE_COOLDOWN_SECONDS", Settings.rule_cooldown_seconds, environment, file_values),
+        brute_force_threshold=_integer("BRUTE_FORCE_THRESHOLD", Settings.brute_force_threshold, environment, file_values),
+        brute_force_window_seconds=_integer("BRUTE_FORCE_WINDOW_SECONDS", Settings.brute_force_window_seconds, environment, file_values),
+        login_paths=_sequence("LOGIN_PATHS", ",".join(Settings.login_paths), environment, file_values),
+        flood_threshold=_integer("FLOOD_THRESHOLD", Settings.flood_threshold, environment, file_values),
+        flood_window_seconds=_integer("FLOOD_WINDOW_SECONDS", Settings.flood_window_seconds, environment, file_values),
+        notfound_threshold=_integer("NOTFOUND_THRESHOLD", Settings.notfound_threshold, environment, file_values),
+        notfound_window_seconds=_integer("NOTFOUND_WINDOW_SECONDS", Settings.notfound_window_seconds, environment, file_values),
+        ai_enabled=_flag("AI_ANALYSIS_ENABLED", Settings.ai_enabled, environment, file_values),
+        gemini_api_key=_text("GEMINI_API_KEY", Settings.gemini_api_key, environment, file_values),
+        gemini_model=_text("GEMINI_MODEL", Settings.gemini_model, environment, file_values),
+        ai_timeout_seconds=_decimal("AI_TIMEOUT_SECONDS", Settings.ai_timeout_seconds, environment, file_values),
+        ai_max_calls_per_hour=_integer("AI_MAX_CALLS_PER_HOUR", Settings.ai_max_calls_per_hour, environment, file_values),
+        ai_cache_size=_integer("AI_CACHE_SIZE", Settings.ai_cache_size, environment, file_values),
+        ai_max_history_events=_integer("AI_MAX_HISTORY_EVENTS", Settings.ai_max_history_events, environment, file_values),
+        site_key=_text("SITE_KEY", Settings.site_key, environment, file_values),
+        client_report_max_per_minute=_integer("CLIENT_REPORT_MAX_PER_MINUTE", Settings.client_report_max_per_minute, environment, file_values),
+        ip_blocking_enabled=_flag("IP_BLOCKING_ENABLED", Settings.ip_blocking_enabled, environment, file_values),
+        ip_block_threshold=_integer("IP_BLOCK_THRESHOLD", Settings.ip_block_threshold, environment, file_values),
+        ip_block_minutes=_integer("IP_BLOCK_MINUTES", Settings.ip_block_minutes, environment, file_values),
+        ip_block_window_hours=_integer("IP_BLOCK_WINDOW_HOURS", Settings.ip_block_window_hours, environment, file_values),
+        log_watch_enabled=_flag("LOG_WATCH_ENABLED", Settings.log_watch_enabled, environment, file_values),
+        log_sources=_text("LOG_SOURCES", Settings.log_sources, environment, file_values),
+        log_watch_interval_seconds=_integer("LOG_WATCH_INTERVAL_SECONDS", Settings.log_watch_interval_seconds, environment, file_values),
+        log_max_lines_per_poll=_integer("LOG_MAX_LINES_PER_POLL", Settings.log_max_lines_per_poll, environment, file_values),
+        auto_close_minutes=_integer("AUTO_CLOSE_MINUTES", Settings.auto_close_minutes, environment, file_values),
+        incident_window_minutes=_integer("INCIDENT_WINDOW_MINUTES", Settings.incident_window_minutes, environment, file_values),
+        geoip_enabled=_flag("GEOIP_ENABLED", Settings.geoip_enabled, environment, file_values),
+        geoip_timeout_seconds=_decimal("GEOIP_TIMEOUT_SECONDS", Settings.geoip_timeout_seconds, environment, file_values),
+        digest_enabled=_flag("DIGEST_ENABLED", Settings.digest_enabled, environment, file_values),
+        digest_time=_text("DIGEST_TIME", Settings.digest_time, environment, file_values),
+        health_check_enabled=_flag("HEALTH_CHECK_ENABLED", Settings.health_check_enabled, environment, file_values),
+        health_check_path=_text("HEALTH_CHECK_PATH", Settings.health_check_path, environment, file_values),
+        health_check_interval_seconds=_integer("HEALTH_CHECK_INTERVAL_SECONDS", Settings.health_check_interval_seconds, environment, file_values),
+        health_check_timeout_seconds=_decimal("HEALTH_CHECK_TIMEOUT_SECONDS", Settings.health_check_timeout_seconds, environment, file_values),
+        health_failure_threshold=_integer("HEALTH_FAILURE_THRESHOLD", Settings.health_failure_threshold, environment, file_values),
+        alert_categories=_text("ALERT_CATEGORIES", Settings.alert_categories, environment, file_values),
+        alert_severities=_text("ALERT_SEVERITIES", Settings.alert_severities, environment, file_values),
+        dashboard_page_size=_integer("DASHBOARD_PAGE_SIZE", Settings.dashboard_page_size, environment, file_values),
+        console_lock_attempts=_integer("CONSOLE_LOCK_ATTEMPTS", Settings.console_lock_attempts, environment, file_values),
+        console_lock_minutes=_integer("CONSOLE_LOCK_MINUTES", Settings.console_lock_minutes, environment, file_values),
+        console_suspicious_attempts=_integer("CONSOLE_SUSPICIOUS_ATTEMPTS", Settings.console_suspicious_attempts, environment, file_values),
+        console_block_hours=_integer("CONSOLE_BLOCK_HOURS", Settings.console_block_hours, environment, file_values),
+        analyst_enabled=_flag("ANALYST_ENABLED", Settings.analyst_enabled, environment, file_values),
+    )
+    validate_settings(settings)
+    return settings
+
+
+def validate_settings(settings):
+    if settings.mode not in ("alert", "block"):
+        raise ValueError("MODE must be alert or block")
+    if not settings.upstream_url.startswith(("http://", "https://")):
+        raise ValueError("UPSTREAM_URL must start with http:// or https://")
+    if settings.alert_min_severity not in SEVERITY_ORDER:
+        raise ValueError("ALERT_MIN_SEVERITY must be one of " + ", ".join(SEVERITY_ORDER))
+    if settings.block_min_severity not in SEVERITY_ORDER:
+        raise ValueError("BLOCK_MIN_SEVERITY must be one of " + ", ".join(SEVERITY_ORDER))
+    if settings.telegram_enabled and (not settings.telegram_bot_token or not settings.telegram_chat_id):
+        raise ValueError("TELEGRAM_ENABLED is on but TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is empty")
+    if settings.max_body_bytes < 1024:
+        raise ValueError("MAX_BODY_BYTES is too small")
+    if not str(settings.dashboard_path).startswith("/"):
+        raise ValueError("DASHBOARD_PATH must start with a slash")
+    if settings.console_lock_attempts < 1:
+        raise ValueError("CONSOLE_LOCK_ATTEMPTS must be at least 1")
+    if settings.console_block_hours < 1:
+        raise ValueError("CONSOLE_BLOCK_HOURS must be at least 1")

@@ -1,0 +1,77 @@
+{
+  "category": "sqli",
+  "title": "SQL injection",
+  "description": "Patterns that only appear when an attacker tries to change the SQL statement behind a parameter.",
+  "targets": [
+    "path",
+    "query",
+    "body",
+    "cookie"
+  ],
+  "decode": true,
+  "rules": [
+    {
+      "id": "sqli-union-select",
+      "name": "UNION SELECT in a parameter",
+      "severity": "high",
+      "description": "Classic union-based injection that appends a second result set to the original query.",
+      "pattern": "(?i)\\bunion\\b[\\s/*+(]{0,10}\\b(?:all[\\s/*+(]{0,10})?\\bselect\\b"
+    },
+    {
+      "id": "sqli-boolean-quote",
+      "name": "Quoted boolean condition",
+      "severity": "high",
+      "description": "A quote followed by OR or AND and a comparison, the shape of an authentication bypass such as ' OR '1'='1.",
+      "pattern": "(?i)['\\\"]\\s*(?:or|and)\\s+(?:'[^']{0,20}'?|\\d{1,6})\\s*(?:=|<>|!=|<|>|like)\\s*(?:'[^']{0,20}'?|\\d{1,6})"
+    },
+    {
+      "id": "sqli-or-numeric",
+      "name": "Numeric tautology",
+      "severity": "high",
+      "description": "OR 1=1 and similar tautologies used to make a WHERE clause always true.",
+      "pattern": "(?i)\\b(?:or|and)\\s+\\d{1,6}\\s*=\\s*\\d{1,6}\\b"
+    },
+    {
+      "id": "sqli-stacked-statement",
+      "name": "Stacked SQL statement",
+      "severity": "high",
+      "description": "A semicolon followed by a destructive statement, which runs a second query on databases that allow stacking.",
+      "pattern": "(?i);\\s*(?:drop|delete|insert|update|alter|create|truncate)\\s+(?:table|database|from|into|schema|user)"
+    },
+    {
+      "id": "sqli-comment-terminator",
+      "name": "SQL comment after a quote",
+      "severity": "medium",
+      "description": "A quote followed by a SQL comment, used to cut off the rest of the original query.",
+      "pattern": "(?i)['\\\"]\\s*(?:--|/\\*)"
+    },
+    {
+      "id": "sqli-time-based",
+      "name": "Time-based injection function",
+      "severity": "high",
+      "description": "Delay functions used to confirm blind injection by measuring the response time.",
+      "pattern": "(?i)\\b(?:sleep|pg_sleep|benchmark|waitfor\\s+delay|dbms_pipe\\.receive_message)\\s*\\("
+    },
+    {
+      "id": "sqli-metadata-probe",
+      "name": "Database metadata access",
+      "severity": "high",
+      "description": "Names of system catalogs and file functions that attackers use to read schema or files.",
+      "pattern": "(?i)\\b(?:information_schema|sysobjects|pg_catalog|sqlite_master|load_file|into\\s+outfile|into\\s+dumpfile)\\b"
+    },
+    {
+      "id": "sqli-error-extraction",
+      "name": "Error-based extraction function",
+      "severity": "medium",
+      "description": "Functions that turn query results into database errors so the attacker can read data from the response.",
+      "pattern": "(?i)\\b(?:extractvalue|updatexml|geometrycollection|polygon)\\s*\\("
+    },
+    {
+      "id": "sqli-hex-encoded",
+      "name": "Hex or char encoded statement",
+      "severity": "medium",
+      "description": "Statements rebuilt from hex or CHAR() so that a keyword filter does not see the words.",
+      "pattern": "(?i)\\b(?:0x[0-9a-f]{8,}|char\\s*\\(\\s*\\d{2,3}\\s*(?:,\\s*\\d{2,3}\\s*){2,}\\))"
+    }
+  ]
+}

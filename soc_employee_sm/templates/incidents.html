@@ -1,0 +1,72 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Incidents &middot; SOC-EMPLOYEE-SM{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  {% if is_owner %}<a href="{{ prefix }}/admin/status">Admin</a>{% endif %}
+  <span class="who"><span class="avatar">{{ user[0]|upper }}</span>{{ user }}</span>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>Incidents &middot; {{ state }}</h2>
+    <span class="sub">{{ total }} total</span>
+  </div>
+  {% if muted and not show_all %}
+  <p class="sub">{{ muted }} incident(s) hidden because their alert type is muted. <a href="{{ prefix }}/incidents?state={{ state }}&all=1">Show them</a> &middot; <a href="{{ prefix }}/admin/alerts">Alert switches</a></p>
+  {% elif show_all and (muted_categories or muted_severities) %}
+  <p class="sub">Showing everything, including muted types. <a href="{{ prefix }}/incidents?state={{ state }}">Back to the alert view</a></p>
+  {% endif %}
+  <form class="filters" method="get" action="{{ prefix }}/incidents">
+    <select name="state">
+      {% for option in ['open', 'handled', 'ignored', 'all'] %}
+      <option value="{{ option }}" {{ 'selected' if state == option }}>{{ option }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Show</button>
+  </form>
+  {% if incidents %}
+  <table class="grid">
+    <thead>
+      <tr><th>Severity</th><th>Incident</th><th>Client</th><th>Events</th><th>Opened</th><th>Updated</th><th>State</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for incident in incidents %}
+      <tr>
+        <td><span class="sev {{ incident.severity }}">{{ incident.severity }}</span></td>
+        <td><a href="{{ prefix }}/incident/{{ incident.id }}">#{{ incident.id }} {{ incident.title }}</a>
+          <div class="sub">{{ incident.kind_label }} &middot; {{ incident.rule_id }}</div></td>
+        <td>{{ incident.ip }}{% if incident.country %} <span class="sub">{{ incident.country }}</span>{% endif %}</td>
+        <td class="num">{{ incident.count }}</td>
+        <td class="mono">{{ incident.opened_at|local }}</td>
+        <td class="mono">{{ incident.updated_at|local }}</td>
+        <td><span class="state {{ incident.state }}">{{ incident.state }}</span></td>
+        <td>
+          <form method="post" action="{{ prefix }}/incident/{{ incident.id }}/state" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="next" value="{{ prefix }}/incidents?state={{ state }}">
+            {% if can_set_state %}
+            <button name="state" value="handled" class="small">Handled</button>
+            <button name="state" value="ignored" class="small ghost">Ignore</button>
+            {% if state != 'open' %}<button name="state" value="open" class="small ghost">Reopen</button>{% endif %}
+            {% else %}<span class="sub">read-only</span>{% endif %}
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">No incidents in this state</p>
+    <p class="empty-hint">Switch the filter to open, handled or all.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

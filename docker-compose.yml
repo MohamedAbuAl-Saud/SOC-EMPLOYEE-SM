@@ -1,0 +1,19 @@
+# SOC-EMPLOYEE-SM
+# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+services:
+  monitor:
+    build: .
+    image: soc-employee-sm:1.0.1
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:8080%s/health' % os.environ.get('DASHBOARD_PATH','/_monitor'), timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

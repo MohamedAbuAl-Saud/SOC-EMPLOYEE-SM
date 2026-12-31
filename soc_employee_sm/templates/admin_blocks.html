@@ -1,0 +1,57 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Blocked addresses &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>Blocked addresses</h2>
+    <span class="sub">{{ 'blocking is on' if enabled else 'blocking is off' }} &middot; automatic after {{ threshold }} confirmed incidents for {{ minutes }} minutes</span>
+  </div>
+  {% with messages = get_flashed_messages() %}
+  {% if messages %}<p class="sub">{{ messages[0] }}</p>{% endif %}
+  {% endwith %}
+  <form method="post" class="filters">
+    <input name="ip" placeholder="203.0.113.9" required>
+    <input name="reason" placeholder="why this address is blocked">
+    <button name="action" value="block">Block</button>
+  </form>
+  {% if blocks %}
+  <table class="grid">
+    <thead><tr><th>Address</th><th>Blocked at</th><th>Expires</th><th>Reason</th><th>By</th><th></th></tr></thead>
+    <tbody>
+      {% for block in blocks %}
+      <tr>
+        <td class="mono">{{ block.ip }}</td>
+        <td class="mono">{{ block.blocked_at|local }}</td>
+        <td class="mono">{{ block.expires_at|local }}</td>
+        <td>{{ block.reason }}</td>
+        <td>{{ block.actor }}</td>
+        <td>
+          <form method="post" class="inline">
+            <input type="hidden" name="ip" value="{{ block.ip }}">
+            <button name="action" value="unblock" class="small">Unblock</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">No blocked addresses</p>
+    <p class="empty-hint">Automatic blocks appear here when the threshold is reached.</p>
+  </div>
+  {% endif %}
+  <p class="sub">Private, loopback and reserved ranges are never blocked. Every block and unblock is written to the audit log.</p>
+</section>
+{% endblock %}

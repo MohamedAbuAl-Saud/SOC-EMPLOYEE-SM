@@ -1,0 +1,447 @@
+# SOC-EMPLOYEE-SM
+
+**A drop-in SOC analyst for one website: rule-based attack detection, incidents, Telegram alerts, AI explanations and a dashboard.**
+Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.0.1 · Proprietary, all rights reserved
+
+![Dashboard](docs/screenshots/06-overview.png)
+
+SOC-EMPLOYEE-SM sits in front of your site as a reverse proxy. It reads every request, matches it against rules you can read and edit, groups what it finds into incidents, explains them in English, and tells you on Telegram. Your application keeps running untouched: the same code, the same framework, no SDK and no changes to the site.
+
+It is a monitor, not a firewall: it watches and reports by default, and only blocks when you ask it to.
+
+---
+
+## One page: what it is, what it does, what it costs
+
+**What it is.** One Python service. One container. One `.env`. A reverse proxy with a detection engine, an incident layer, a dashboard and an alert pipeline.
+
+**What it detects**
+
+| Area | Rules | Examples |
+| --- | --- | --- |
+| SQL injection | 9 | `UNION SELECT`, quoted boolean bypass, stacked statements, time-based functions, metadata probes |
+| Cross-site scripting | 10 | `<script>`, inline event handlers, `javascript:` URIs, SVG payloads, escaped and double-encoded markup |
+| Path traversal and file inclusion | 6 | `../../etc/passwd`, encoded traversal, PHP stream wrappers, absolute path reads |
+| Command injection | 6 | `;cmd`, pipes, `$(...)`, backticks, reverse shells, destructive commands |
+| Scanners and attack tools | 9 | sqlmap, nikto, nuclei, gobuster, wpscan, metasploit, commercial scanners |
+| Probe paths | 12 | `.env`, `.git`, `wp-login.php`, phpMyAdmin, actuator, backups, credential files |
+| Malformed and oversized requests | 8 | null bytes, control characters, broken percent encoding, header injection, oversized bodies |
+| Behaviour | 4 | login brute force, request floods, 404 bursts, repeated identical errors |
+| Availability | 5 | upstream 5xx, upstream timeout, upstream unreachable, site down, site recovered |
+| Browser reports | 2 | front-end JavaScript errors and 5xx that a visitor's browser saw |
+
+60 rules live in seven JSON files under `rules/`, each rule carrying an id, a name, a severity and a written description. The behaviour, availability and browser-report rules are built into the engine because they need state or a response, not a regular expression. Every rule has a true-positive test and every noisy one has a benign-traffic test next to it.
+
+**What it will not catch.** Read this before you install it.
+
+- Not a replacement for a WAF. Rules are signatures; a novel payload shape can pass. It reports rather than defends, so pair it with your framework's own input handling.
+- No TLS termination. Put nginx, Caddy or Apache in front for HTTPS (see `DEPLOY.md`).
+- No DDoS mitigation, no bot challenges, no CAPTCHA, no IP reputation feeds.
+- No malware or file upload scanning.
+- It watches HTTP requests and responses. It cannot see attacks inside an encrypted tunnel it is not part of, or attacks that never touch HTTP.
+- Traffic to the dashboard is not inspected, and the dashboard is protected by one shared password, not accounts.
+- Single site per instance. One upstream per deployment; run several instances for several sites.
+- State (counters, cooldowns, caches) lives in the process, so run exactly one worker process per instance (threads are fine). Scale by running more instances, not more workers.
+
+**Resource footprint**, measured on a 2 vCPU container while proxying a local site:
+
+| Measurement | Result |
+| --- | --- |
+| Added latency, median | **+1.6 ms** per request (1.30 ms direct → 2.87 ms through the monitor) |
+| Added latency, p95 | +2.2 ms |
+| Throughput, sequential, single process | 343 req/s proxied vs 801 req/s direct on loopback |
+| Memory | ~65 MB RSS (master + one worker), flat under load |
+| Disk | ~2 KB per stored event; 30-day retention by default |
+| Dependencies | Flask, requests, gunicorn, google-genai (only for AI analysis) |
+
+Reproduce it yourself with `python samples/benchmark.py`.
+
+**Privacy.** Everything stays on your machine by default: the SQLite database, the dashboard, the logs. Three things can leave it, and you control each one:
+
+- **Telegram alerts** (off by default): the alert text, including a truncated request snippet, goes to the bot chat you configure.
+- **Gemini analysis** (off without a key): the request context of an event goes to Google's API.
+- **Country lookup** (on by default, `GEOIP_ENABLED`): the attacker's IP is sent to `ip-api.com` once per new address, cached afterwards. Turn it off and incidents simply show the IP without a country.
+
+There is no telemetry, no phone-home, no analytics.
+
+---
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Overview](docs/screenshots/06-overview.png) | ![Incident](docs/screenshots/03-incident.png) |
+| Open incidents by severity, then the raw event log | One incident: timeline, plain Arabic explanation, AI analysis, handled/ignore |
+| ![Incidents](docs/screenshots/04-incidents.png) | ![Event](docs/screenshots/05-event.png) |
+| Incident list with state filters | One event: rule, client, matched target, escaped payload |
+| ![Payloads](docs/screenshots/07-telegram-payload.png) | ![Admin](docs/screenshots/08-admin-status.png) |
+| The exact Telegram alert and daily digest text this run produced | Admin console: uptime, dependencies, blocked addresses |
+
+The Telegram image is the exact payload text the notifier sends, captured from a live run with a real Gemini analysis; the emoji that lead each block are stripped in that render because the build machine has no emoji font. A live delivery needs a working bot token in `.env` (the development token was revoked, so the delivered screenshot is not in this folder).
+
+---
+
+## Install in one command
+
+On a fresh Ubuntu 22.04 or 24.04 server, as root, from inside the unpacked folder:
+
+```bash
+sudo bash install.sh
+```
+
+It asks six things, each explained in the prompt, then does the rest itself: generates the secrets, writes `.env` with mode 600, installs the systemd service, builds the image, starts the monitor, waits for the health endpoint and prints the console URL and the password.
+
+```
+Step 1 of 6  Your site
+    The monitor sits in front of this site and forwards every request to it.
+    Site to protect: https://your-site.com
+
+Step 2 of 6  Telegram alerts (optional)
+    Alerts go to a bot you own. To create one:
+      1. In Telegram, open @BotFather and send /newbot
+      2. Give it a name and a username; it replies with a token like 123456:AAH...
+      3. Paste that token here. Press Enter to skip alerts for now.
+    Bot token (Enter to skip):
+
+Step 3 of 6  Where the alerts are delivered
+    Send any message to your new bot in Telegram first, then continue.
+    Found chat id 123456789
+    Use this chat id? [Y]:
+
+Step 4 of 6  Console path
+    This is the private address of the admin console, for example
+      https://soc.your-site.com/my-console
+    Pick something only you know. Type it without the leading slash.
+    Console path [_monitor]: my-console
+
+Step 5 of 6  Console password
+    This is the password for the owner account, at least 8 characters.
+    Typing is hidden. Press Enter to accept a generated password.
+    Password (Enter for a generated one):
+
+Step 6 of 6  SOC analyst team
+    The analyst team reviews every escalated incident: triage, investigation,
+    source intel and reporting. It needs a Gemini API key. Without one the
+    console, the alerts and the PDF reports still work.
+    Enable the SOC analyst team? [Y]:
+```
+
+Every optional question takes Enter for a safe default. Re-running the installer keeps an existing `.env`.
+
+```bash
+sudo bash install.sh --upstream https://site.example.com --yes     unattended, every default
+sudo bash install.sh --dry-run                                     check the host, change nothing
+sudo bash install.sh --path my-console --analyst no                answer from the command line
+```
+
+The installer writes `soc-employee-sm.service` and enables it: the monitor starts on boot and restarts itself if it stops. Its log is `journalctl -u soc-employee-sm`. `screen` works as a manual alternative when you want to watch the log in a terminal.
+
+**Requirements:** Ubuntu or Debian, 1 GB RAM, 1 vCPU, 2 GB free disk, root access, and outbound HTTPS (for the Telegram and Gemini APIs). The protected site can live anywhere, including a static host such as Vercel or Netlify; the monitor only needs its public URL.
+
+**Without Docker (development)**
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env && $EDITOR .env
+python run.py
+```
+
+## Running it day to day
+
+| Task | Command |
+| --- | --- |
+| Open the console | `http://<server>:$PORT/<DASHBOARD_PATH>` and type the password the installer printed; there is no username field |
+| What is installed | `soc-employee-sm status` |
+| Change the console password | `soc-employee-sm password` (asks twice, applies at once, no restart) |
+| Move the console | `soc-employee-sm path my-console` |
+| Lift a block | `soc-employee-sm unblock 1.2.3.4` |
+| Follow the logs | `soc-employee-sm logs`, or `journalctl -u soc-employee-sm -f` |
+| Stop / start / restart | `soc-employee-sm stop`, `soc-employee-sm start`, `soc-employee-sm restart` |
+| Is the service healthy | `systemctl status soc-employee-sm` |
+| Update | unpack the new release over the folder, keep `.env` and `data/`, then `systemctl restart soc-employee-sm` |
+| Back up | `sqlite3 data/events.db ".backup /root/soc-employee-sm-$(date +%F).db"` |
+| Change a setting | the admin console for live settings and alert switches, `.env` for the rest |
+
+**Troubleshooting**
+
+| Symptom | Check |
+| --- | --- |
+| `docker: command not found` | re-run `install.sh`, it installs Docker |
+| The console does not load | `curl -s http://127.0.0.1:8080/_monitor/health` on the server |
+| Health says `down` | `UPSTREAM_URL` must be the full public URL of the site, no trailing slash |
+| No Telegram alerts | token and chat id in `.env`, `TELEGRAM_ENABLED=true`, and you must have messaged the bot once |
+| Every client shows `127.0.0.1` | the reverse proxy in front must send `X-Forwarded-For`, and `TRUST_PROXY_HEADERS=true` |
+| Dashboard keeps asking for the password | `SECRET_KEY` changed between restarts |
+
+**Plain Python (one minute)**
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env && $EDITOR .env
+python run.py
+```
+
+Both start in `MODE=alert`: nothing is blocked, everything is recorded. Point your site's traffic at the monitor, or put the monitor in front of your site, and watch the dashboard fill.
+
+Per-setup pages, each ending with how long it takes: [`docs/integrations/`](docs/integrations/README.md) — Docker Compose, nginx, Apache, Node/Next.js, Flask/Django, PHP.
+
+---
+
+## How it works
+
+```
+client ──► nginx (TLS) ──► attack monitor :8080 ──► your app (UPSTREAM_URL)
+                                   │
+                    ┌──────────────┼───────────────┬──────────────┐
+                    ▼              ▼               ▼              ▼
+                rules engine   incidents      SQLite store    notifier
+                (60 rules)     (grouping)     (events, geo)   ├─ Telegram
+                    │              │                          └─ Gemini
+                    └──────────────┴──► dashboard (/_monitor, password)
+```
+
+1. **Inspect.** Every request is normalised: path, query, body, cookies, user agent and headers, each decoded up to three times (percent, HTML entities) so encoded payloads are seen in the clear.
+2. **Match.** Pattern rules run over those variants; structural checks run first (null bytes, control characters, broken encoding, header injection, oversized bodies). Behaviour rules count requests per IP in sliding windows.
+3. **Record.** Each hit becomes an event: timestamp, client IP, method, path, rule, severity, the matched target, a truncated and control-character-escaped payload snippet, user agent, action and status.
+4. **Group.** Events with the same rule and client inside `INCIDENT_WINDOW_MINUTES` join one incident, which keeps the highest severity, counts the events and keeps its own timeline. Upstream errors group by path instead.
+5. **Explain.** If a Gemini key is set, the event context and the client's recent history go to the model, which answers in three sentences: what was attempted, how serious it is, what to do next. The answer is cached per payload, capped per hour, timed out, escaped before display and never allowed to change the verdict or the routing.
+6. **Alert.** Important events go to Telegram, labelled `ATTACK EVENT` or `ERROR EVENT`, with a per-incident cooldown and a grouped count of suppressed repeats. If Telegram or Gemini is off, the alert text says so and nothing is sent.
+7. **Report.** A daily digest at `DIGEST_TIME` counts events, lists the most important incidents, names what is still open and says whether the site went down.
+
+### Incidents, not a stream
+
+The dashboard leads with open incidents by severity. Each incident has:
+
+- a severity (the highest of its events) and a kind (attack or error)
+- the client IP with its country when resolvable, and the path
+- what was attempted and what to do, in plain English, from the rule's category
+- the AI analysis when one exists
+- a timeline of the events that built it
+- a state you set: **open**, **handled** or **ignored** — handled incidents do not absorb new events, so a returning attacker opens a fresh one
+
+### Error and downtime coverage
+
+The monitor watches the site's health as well as its attackers:
+
+- upstream 5xx responses are recorded as error events, grouped per path
+- upstream timeouts and refused connections produce a clean error page (504/502) instead of a hang, plus a critical alert
+- a background health check (`HEALTH_CHECK_PATH`, every `HEALTH_CHECK_INTERVAL_SECONDS`) alerts when the site goes down after `HEALTH_FAILURE_THRESHOLD` failures and again when it recovers
+- the JavaScript snippet in `client/soc-watch.js` reports front-end errors and failed 5xx fetches to `/_monitor/report` with your `SITE_KEY`
+
+---
+
+## Rules: read them, edit them, add your own
+
+A rule file is JSON, documented by the fields themselves:
+
+```json
+{
+  "category": "sqli",
+  "title": "SQL injection",
+  "description": "Patterns that only appear when an attacker tries to change the SQL statement behind a parameter.",
+  "targets": ["path", "query", "body", "cookie"],
+  "decode": true,
+  "rules": [
+    {
+      "id": "sqli-union-select",
+      "name": "UNION SELECT in a parameter",
+      "severity": "high",
+      "description": "Classic union-based injection that appends a second result set to the original query.",
+      "pattern": "(?i)\\bunion\\b[\\s/*+(]{0,10}\\b(?:all[\\s/*+(]{0,10})?\\bselect\\b"
+    }
+  ]
+}
+```
+
+- `targets`: any of `path`, `query`, `body`, `cookie`, `user_agent`, `header`
+- `decode`: match against decoded variants as well as the raw value
+- `structural`: instead of a pattern, name one of the built-in structural checks (`null_byte`, `control_characters`, `invalid_percent_encoding`, `too_many_parameters`, `overlong_query`, `header_injection`, `oversized_body`, `double_encoded_payload`)
+- `severity`: `low`, `medium`, `high`, `critical` — drives alerting and blocking
+
+Rules reload when the service restarts. `docs/RULES.md` lists every rule, what it catches and what it deliberately ignores.
+
+### False positives are part of the design
+
+Benign traffic that must never alert has a test of its own: `q=O'Brien and sons`, `q=union station news`, `q=how to use the script tag`, `q=a guide to bash scripting`, `id=42&page=2`, `file=report.final.pdf`, `/blog/how-to-be-a-good-administrator`, a real Chrome user agent. If you add a rule, add its benign neighbour in the same test file. Run `bash samples/benign.sh` against a live instance and the dashboard must stay empty.
+
+---
+
+## The team: four analysts, one case file
+
+An incident is worked in four stages, and each stage writes its finding, verdict and score onto the incident, so the page reads like a case file rather than a log dump:
+
+| Stage | What it concludes |
+| --- | --- |
+| **Triage** | attack class, a score out of 100, a verdict (confirmed, suspicious, noise) and whether the incident clears the escalation bar, with the reason |
+| **Investigation** | what the attacker was trying to achieve, which class of attack, what a successful attempt would have gained, which evidence supports that reading, and the next step |
+| **Intel** | the source IP, its country, its other incidents in the week and what it did most recently |
+| **Reporting** | the assembled case: facts, suggested action, state |
+
+Triage, intel and reporting are rule-driven and always available. Investigation adds the model reading when a key is set, and degrades to the rule-based text when it is not.
+
+## Escalation: not everything becomes an alert or a report
+
+Benign and near-miss traffic produces nothing user-visible; it is counted and dropped. A single low-confidence event stays in the event log and is auto-closed after `AUTO_CLOSE_MINUTES` without an alert or a report.
+
+An incident is escalated, and only then alerted and exported, when it clears a real bar: a critical severity, a clear attack class at high severity, corroboration (the same source repeating), a blocked request, or repeated medium-severity events. The incident page states the reason in one line, and the PDF export refuses incidents that did not clear it.
+
+Measured on the shipped samples: the benign script sends 10 requests that look like attacks to a naive filter (apostrophes, the words union and script, dotted filenames, a semicolon list, an admin word in a URL) and produced **0 events and 0 incidents**. The hostile samples produced 78 events, 28 incidents, of which **22 escalated**.
+
+## Server log monitoring
+
+The monitor also reads the server's own logs, so an attack that never reached the proxy still becomes an incident.
+
+- **nginx access log**: every line is run through the same detection rules as live traffic; 5xx responses become error events.
+- **nginx error log**: `[error]` and `[crit]` lines become error events, with the client address when the line carries one.
+- **auth log**: failed passwords and invalid users become one grouped incident per source address, which is the SSH brute-force signal.
+- File offsets are stored in the database, so a restart never re-reads the same lines.
+- Off by default: set `LOG_WATCH_ENABLED=true` and list the files in `LOG_SOURCES`. In Docker, mount the host log directory read-only (the deploy compose file does it).
+
+## Console protection
+
+The console defends itself, and the policy is visible on the system status page.
+
+| Event | Result |
+| --- | --- |
+| 5 wrong passwords from one address | that address cannot sign in to the console for 1 hour, even with the right password |
+| 3 sign-in attempts while locked out | the address is blocked for 48 hours |
+| A request against the console that matches a rule at high or critical severity | the address is blocked for 48 hours |
+
+A block also applies to the protected site, shows up under Address blocking, and can be lifted there or with `soc-employee-sm unblock`. Every lock and every block is recorded as an incident, alerts on Telegram and is written to the audit log. The thresholds are settings: `CONSOLE_LOCK_ATTEMPTS`, `CONSOLE_LOCK_MINUTES`, `CONSOLE_SUSPICIOUS_ATTEMPTS`, `CONSOLE_BLOCK_HOURS`.
+
+## Alert switches
+
+Admin → Alert switches turns each alert type on or off without editing a file: one switch per detection category (injection, cross-site scripting, traversal, command injection, scanners, path probing, malformed requests, behaviour, site errors, upstream) and one per severity.
+
+The switches gate the console inbox and the Telegram bot together. A muted type is still detected, still stored, and still counted in the daily digest; it stops raising an alert. The inbox shows how many incidents the current switches hide, with one click to see everything.
+
+## Nothing is deleted automatically
+
+There is no retention window, no log rotation and no cleanup job. Events, incidents, analyst findings, alerts, blocks and audit entries stay until someone deletes them on purpose.
+
+The only deletion path is the owner's Delete button on an incident or an event: it asks you to type DELETE, removes that one record (and its events, for an incident), and writes the deletion to the audit log with your name. Analysts cannot delete anything, and the audit log itself is append-only.
+
+Log watching stores its file offsets, so a restart never re-reads or drops a line. Nothing in the product truncates a log file.
+
+## Admin console
+
+Owner accounts see the console; analyst accounts are read-only and are refused server-side, not just in the template.
+
+- **Accounts**: create owner or analyst accounts, reset passwords, disable an account. Passwords are scrypt hashes with per-account salts.
+- **Rules**: all 60 rules with description, severity, 30-day hit count and a switch. A switch applies immediately, without a restart, and is written to the audit log.
+- **Settings**: mode, alert severity floor, cooldown, incident window, behaviour thresholds, retention, digest time, AI on/off. Stored as overrides, applied live.
+- **Blocked addresses**: the current blocks with expiry and reason, an immediate unblock, and a manual block form.
+- **Audit log**: append-only, every login attempt and every admin action with actor, target, detail, IP and time.
+- **System status**: uptime, requests seen, events by severity, upstream health, Telegram counters, Gemini state and the AI call budget.
+
+## IP blocking
+
+Off by default. When `IP_BLOCKING_ENABLED=true`, an address is blocked for `IP_BLOCK_MINUTES` after `IP_BLOCK_THRESHOLD` escalated incidents inside `IP_BLOCK_WINDOW_HOURS`, and every visitor from it gets the block page. Private, loopback, reserved and multicast ranges are never blocked; low-confidence incidents never trigger a block; the alert is sent whether blocking is on or off. Blocks expire on their own and each block and unblock is audited.
+
+## PDF reports
+
+Every escalated incident exports as a PDF case file: a cover block with the incident id, severity, state and the author credit, then numbered sections for summary, what was attempted, evidence, analyst findings by stage, indicators of compromise, recommended actions and the timeline, with a running header, page numbers on every page and the copyright footer. It is built with reportlab, which is optional: the core service runs without it and the export endpoint says so. The bundled DejaVu Sans covers Latin and Arabic, so a name or a term in another script still renders.
+
+## Settings
+
+All editable values live in one `.env`; `.env.example` is the complete, commented list. The ones that matter first:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `UPSTREAM_URL` | `http://127.0.0.1:9000` | the site behind the monitor |
+| `MODE` | `alert` | `alert` records only, `block` also stops matching requests |
+| `BLOCK_MIN_SEVERITY` | `high` | what `block` mode stops |
+| `DASHBOARD_PASSWORD`, `SECRET_KEY` | change me | dashboard login and session signing |
+| `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | off | alert delivery |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | empty, `gemini-3.5-flash-lite` | AI analysis; without a key it stays off |
+| `SITE_KEY` | empty | enables the browser error endpoint |
+| `DIGEST_TIME` | `08:00` | when the daily digest is sent |
+| `LOG_WATCH_ENABLED`, `LOG_SOURCES` | off | server log monitoring (nginx access and error, auth) |
+| `INCIDENT_WINDOW_MINUTES` | `30` | how long one incident keeps absorbing events |
+| `RULE_COOLDOWN_SECONDS` | `120` | per-incident alert cooldown |
+| `BRUTE_FORCE_THRESHOLD`, `FLOOD_THRESHOLD`, `NOTFOUND_THRESHOLD` | 8, 120, 25 | behaviour rule limits |
+
+`SETTINGS_VERSION=1` is the version of this settings surface; `UPGRADING.md` says what changes between versions.
+
+---
+
+## Tests
+
+```bash
+pip install pytest && python -m pytest
+```
+
+287 tests, grouped by what they protect:
+
+| Group | Tests |
+| --- | --- |
+| SQL injection rules (true positives and benign look-alikes) | 14 |
+| Cross-site scripting rules, encoded and double-encoded | 15 |
+| Path traversal and file inclusion | 10 |
+| Command injection | 11 |
+| Scanners and probe paths | 8 + 15 |
+| Malformed and oversized requests | 9 |
+| Behaviour rules: brute force, floods, 404 bursts, windows | 8 |
+| Proxy pass-through: methods, bodies, cookies, gzip, headers, block mode | 13 |
+| Upstream failures: 5xx, timeout, refused connection, clean error page, error grouping | included in the proxy group |
+| Notifier: formatting, cooldown, suppressed counts, transport failure | 8 |
+| Gemini analysis: cache, hourly cap, quota, timeout, secret redaction, missing key | 9 |
+| Incidents: grouping, window expiry, escalation, states, timeline | 12 |
+| Daily digest: counts, downtime, once per day | 7 |
+| Health check: threshold, down, recovery | 5 |
+| Browser report endpoint: site key, rate limit, 5xx | 5 |
+| Storage, geo cache, settings validation, dashboard auth | 33 |
+| Console guard: lockout, 48-hour block, unblock, audit | 16 |
+| Alert switches: per category, per severity, inbox and Telegram together | 11 |
+| Maintenance command: password, console path, status, unblock | 18 |
+| Deletion: owner-only, audited, nothing pruned | 4 |
+| Incident detail: raw request, evidence, related activity, action | 6 |
+
+---
+
+## Layout
+
+```
+soc-employee-sm/
+├── soc_employee_sm/            the service, one file per module (incl. console_guard, alertpolicy, manage)
+│   ├── app.py            application factory, request pipeline, proxy routes
+│   ├── proxy.py          reverse proxy pass-through and upstream failures
+│   ├── detector.py       rule matching over normalised request parts
+│   ├── rules.py          rule file loading and validation
+│   ├── checks.py         structural checks (encoding, size, injection)
+│   ├── payload.py        request parts, decoding variants, snippet escaping
+│   ├── state.py          sliding windows: brute force, floods, 404 bursts
+│   ├── events.py         event records
+│   ├── storage.py        SQLite: events, incidents, geo cache, digest queries
+│   ├── pipeline.py       record: store, group into an incident, alert
+│   ├── notifier.py       Telegram transport, formatting, cooldown, grouping
+│   ├── analysis.py       Gemini analysis with cache, cap and timeout
+│   ├── digest.py         daily summary and its scheduler
+│   ├── health.py         site health checks and down/recovery alerts
+│   ├── geoip.py          country lookup with cache, in the background
+│   ├── dashboard.py      login, overview, incidents, events, report endpoint
+│   ├── texts_ar.py       the Arabic wording for every category
+│   ├── config.py         .env loading and validation
+│   ├── runtime.py        background workers and shutdown
+│   └── preview.py        print the exact Telegram text for a stored event
+├── rules/                seven documented rule files
+├── client/soc-watch.js   browser error reporter for app-level errors
+├── tests/                281 tests
+├── install.sh            the guided installer
+├── soc-employee-sm        the maintenance command
+├── samples/              demo site, attack and benign traffic, benchmark
+├── docs/                 rule reference, integration guides, screenshots
+├── Dockerfile, docker-compose.yml, requirements.txt, pyproject.toml
+├── .env.example, DEPLOY.md, DEVELOPER.md, UPGRADING.md, CHANGELOG.md
+```
+
+## Upgrade path
+
+`CHANGELOG.md` records every version; `UPGRADING.md` explains the procedure (pull, back up `data/`, restart) and what changes when `SETTINGS_VERSION` moves. Database migrations run automatically at start-up.
+
+## Licence
+
+Proprietary. Copyright © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. See `LICENSE`; third-party components keep their own licences.
+
+© 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR

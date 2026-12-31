@@ -1,0 +1,42 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Rules &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head"><h2>Rules</h2><span class="sub">{{ rules|length }} rules, toggles apply immediately</span></div>
+  <table class="grid">
+    <thead><tr><th>Rule</th><th>Category</th><th>Severity</th><th>Hits 30d</th><th>State</th><th></th></tr></thead>
+    <tbody>
+      {% for rule in rules %}
+      <tr>
+        <td class="rulecell">
+          <strong>{{ rule.name }}</strong>
+          <div class="sub mono">{{ rule.id }}</div>
+          <div class="sub">{{ rule.description }}</div>
+        </td>
+        <td>{{ rule.category }}</td>
+        <td><span class="sev {{ rule.severity }}">{{ rule.severity }}</span></td>
+        <td class="mono num">{{ hits.get(rule.id, 0) }}</td>
+        <td>{{ 'disabled' if rule.id in disabled else 'active' }}</td>
+        <td>
+          <form method="post" class="inline">
+            <input type="hidden" name="rule_id" value="{{ rule.id }}">
+            <input type="hidden" name="enabled" value="{{ '1' if rule.id in disabled else '0' }}">
+            <button class="small {{ 'ghost' if rule.id in disabled else '' }}">{{ 'Enable' if rule.id in disabled else 'Disable' }}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# SOC-EMPLOYEE-SM
+# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+set -euo pipefail
+
+DIR="${SOC_EMPLOYEE_SM_DIR:-/opt/soc-employee-sm}"
+
+usage() {
+  cat <<'USAGE'
+SOC-EMPLOYEE-SM commands
+
+  soc-employee-sm status             what is installed, where the console is, who can sign in
+  soc-employee-sm password           change the console password
+  soc-employee-sm path               show or change the console path
+  soc-employee-sm path my-console    move the console to /my-console
+  soc-employee-sm unblock 1.2.3.4    lift a block on one address
+  soc-employee-sm logs               follow the monitor's log
+  soc-employee-sm restart            restart the monitor
+  soc-employee-sm stop               stop the monitor
+  soc-employee-sm start              start the monitor
+
+The monitor runs as the systemd service soc-employee-sm, so it also starts on boot.
+USAGE
+}
+
+[ -d "$DIR" ] || { echo "No installation at $DIR. Set SOC_EMPLOYEE_SM_DIR to the right path." >&2; exit 1; }
+cd "$DIR"
+
+command="${1:-help}"
+shift || true
+
+case "$command" in
+  status) python3 -m soc_employee_sm.manage --dir "$DIR" status ;;
+  password) python3 -m soc_employee_sm.manage --dir "$DIR" password ;;
+  path)
+    python3 -m soc_employee_sm.manage --dir "$DIR" path "$@"
+    docker compose up -d --force-recreate >/dev/null
+    echo "The monitor restarted with the new path."
+    ;;
+  unblock) python3 -m soc_employee_sm.manage --dir "$DIR" unblock "$@" ;;
+  logs) docker compose logs -f monitor ;;
+  restart) systemctl restart soc-employee-sm; systemctl --no-pager --lines=0 status soc-employee-sm || true ;;
+  stop) systemctl stop soc-employee-sm; echo "Stopped. It stays stopped until you run: soc-employee-sm start" ;;
+  start) systemctl start soc-employee-sm; echo "Started." ;;
+  help|-h|--help) usage ;;
+  *) echo "Unknown command: $command" >&2; usage; exit 1 ;;
+esac

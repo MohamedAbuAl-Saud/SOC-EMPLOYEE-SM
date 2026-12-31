@@ -1,0 +1,151 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Overview &middot; SOC-EMPLOYEE-SM{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a class="active" href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  {% if is_owner %}<a href="{{ prefix }}/admin/status">Admin</a>{% endif %}
+  <span class="who"><span class="avatar">{{ user[0]|upper }}</span>{{ user }}</span>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="statusline">
+  <span class="pill {{ 'ok' if not health.down else 'bad' }}">Site {{ 'down' if health.down else 'up' }}</span>
+  <span class="pill">Mode: {{ mode }}</span>
+  <span class="pill">Upstream: {{ upstream }}</span>
+  <span class="pill {{ 'ok' if analyst.enabled else 'muted' }}">
+    AI analysis {{ 'on' if analyst.enabled else 'off' }}{% if analyst.enabled %} &middot; {{ analyst.model }}{% elif analyst.reason %} &middot; {{ analyst.reason }}{% endif %}
+  </span>
+  {% if digest_time %}<span class="pill">Daily digest {{ digest_time }}</span>{% endif %}
+</section>
+
+<section class="cards">
+  <div class="card critical"><span>{{ open_counts.critical }}</span><small>critical open</small></div>
+  <div class="card high"><span>{{ open_counts.high }}</span><small>high open</small></div>
+  <div class="card medium"><span>{{ open_counts.medium }}</span><small>medium open</small></div>
+  <div class="card low"><span>{{ open_counts.low }}</span><small>low open</small></div>
+  <div class="card"><span>{{ stats.totals.get('attack', 0) }}</span><small>attack events &middot; {{ hours }}h</small></div>
+  <div class="card"><span>{{ stats.totals.get('error', 0) }}</span><small>error events &middot; {{ hours }}h</small></div>
+  <div class="card"><span>{{ stats.blocked }}</span><small>blocked &middot; {{ hours }}h</small></div>
+  <div class="card"><span>{{ notifier.sent }}</span><small>alerts sent</small></div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Open incidents</h2>
+    <a class="link" href="{{ prefix }}/incidents">All incidents ({{ incident_total }})</a>
+  </div>
+  {% if muted and not show_all %}
+  <p class="sub">{{ muted }} incident(s) are hidden because their alert type is muted. <a href="{{ prefix }}/?all=1">Show them</a> &middot; <a href="{{ prefix }}/admin/alerts">Alert switches</a></p>
+  {% elif show_all and (muted_categories or muted_severities) %}
+  <p class="sub">Showing everything, including muted types. <a href="{{ prefix }}/">Back to the alert view</a></p>
+  {% endif %}
+  {% if incidents %}
+  <table class="grid">
+    <thead>
+      <tr><th>Severity</th><th>Incident</th><th>What it is</th><th>Client</th><th>Events</th><th>Last seen</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for incident in incidents %}
+      <tr>
+        <td><span class="sev {{ incident.severity }}">{{ incident.severity }}</span></td>
+        <td>
+          <a href="{{ prefix }}/incident/{{ incident.id }}">#{{ incident.id }} {{ incident.title }}</a>
+          <div class="sub">{{ incident.kind_label }} &middot; {{ incident.rule_id }}</div>
+        </td>
+        <td class="arabic">{{ incident.text.summary }}</td>
+        <td>{{ incident.ip }}{% if incident.country %} <span class="sub">{{ incident.country }}</span>{% endif %}</td>
+        <td class="num">{{ incident.count }}</td>
+        <td class="mono">{{ incident.updated_at|local }}</td>
+        <td>
+          <form method="post" action="{{ prefix }}/incident/{{ incident.id }}/state" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="next" value="{{ prefix }}/">
+            {% if can_set_state %}
+            <button name="state" value="handled" class="small">Handled</button>
+            <button name="state" value="ignored" class="small ghost">Ignore</button>
+            {% else %}<span class="sub">read-only</span>{% endif %}
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">Nothing open</p>
+    <p class="empty-hint">Incidents appear here as soon as a rule fires on a real request.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Event log</h2>
+    <span class="sub">{{ total }} events in the last {{ hours }} hours</span>
+  </div>
+  <form class="filters" method="get" action="{{ prefix }}/">
+    <input type="search" name="q" placeholder="Search path, payload, IP" value="{{ filters.text or '' }}">
+    <select name="kind">
+      <option value="">Any kind</option>
+      <option value="attack" {{ 'selected' if filters.kind == 'attack' }}>Attack</option>
+      <option value="error" {{ 'selected' if filters.kind == 'error' }}>Error</option>
+    </select>
+    <select name="rule">
+      <option value="">Any rule</option>
+      {% for rule in rules %}<option value="{{ rule }}" {{ 'selected' if filters.rule_id == rule }}>{{ rule }}</option>{% endfor %}
+    </select>
+    <select name="severity">
+      <option value="">Any severity</option>
+      {% for severity in severities %}<option value="{{ severity }}" {{ 'selected' if filters.severity == severity }}>{{ severity }}</option>{% endfor %}
+    </select>
+    <select name="action">
+      <option value="">Any action</option>
+      {% for action in actions %}<option value="{{ action }}" {{ 'selected' if filters.action == action }}>{{ action }}</option>{% endfor %}
+    </select>
+    <select name="hours">
+      {% for window in [1, 6, 24, 72, 168, 720] %}<option value="{{ window }}" {{ 'selected' if hours == window }}>Last {{ window }}h</option>{% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+  </form>
+  {% if events %}
+  <table class="grid log">
+    <thead>
+      <tr><th>Time</th><th>Kind</th><th>Rule</th><th>Client</th><th>Request</th><th>Detail</th><th>Action</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td class="mono">{{ event.ts|local }}</td>
+        <td><span class="kind {{ event.kind }}">{{ event.kind }}</span></td>
+        <td class="rulecell"><a href="{{ prefix }}/event/{{ event.id }}">{{ event.rule_name }}</a>
+          <div class="sub">{{ event.rule_id }}{% if event.incident_id %} &middot; incident #{{ event.incident_id }}{% endif %}</div></td>
+        <td>{{ event.ip }}</td>
+        <td class="mono">{{ event.method }} {{ event.path }}{% if event.query %}?{{ event.query[:60] }}{% endif %}</td>
+        <td class="snippet">{{ event.snippet }}</td>
+        <td><span class="action {{ event.action }}">{{ event.action }}</span></td>
+        <td class="mono num">{{ event.status_code or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if pages > 1 %}
+  <div class="pager">
+    {% if page > 1 %}<a href="{{ prefix }}/?page={{ page - 1 }}&hours={{ hours }}">Previous</a>{% endif %}
+    <span>Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a href="{{ prefix }}/?page={{ page + 1 }}&hours={{ hours }}">Next</a>{% endif %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <p class="empty-title">No matching events</p>
+    <p class="empty-hint">Try a wider time window or clear the filters.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

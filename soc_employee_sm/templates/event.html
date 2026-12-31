@@ -1,0 +1,64 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}Event #{{ event.id }} &middot; SOC-EMPLOYEE-SM{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  {% if is_owner %}<a href="{{ prefix }}/admin/status">Admin</a>{% endif %}
+  <span class="who"><span class="avatar">{{ user[0]|upper }}</span>{{ user }}</span>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2><span class="kind {{ event.kind }}">{{ event.kind }}</span> Event #{{ event.id }} &middot; {{ event.rule_name }}</h2>
+    {% if event.incident %}<a class="link" href="{{ prefix }}/incident/{{ event.incident.id }}">Incident #{{ event.incident.id }} ({{ event.incident.state }})</a>{% endif %}
+  </div>
+  <div class="grid two">
+    <dl class="facts">
+      <dt>Rule</dt><dd class="mono">{{ event.rule_id }}</dd>
+      <dt>Category</dt><dd>{{ event.category }}</dd>
+      <dt>Severity</dt><dd><span class="sev {{ event.severity }}">{{ event.severity }}</span></dd>
+      <dt>Client</dt><dd>{{ event.ip }}</dd>
+      <dt>Request</dt><dd class="mono">{{ event.method }} {{ event.path }}</dd>
+      <dt>Query</dt><dd class="mono snippet">{{ event.query or '-' }}</dd>
+      <dt>Action</dt><dd><span class="action {{ event.action }}">{{ event.action }}</span></dd>
+      <dt>Status</dt><dd class="mono">{{ event.status_code or '-' }}</dd>
+      <dt>Matched in</dt><dd>{{ event.target or '-' }}</dd>
+      <dt>Time</dt><dd class="mono">{{ event.ts|local }}</dd>
+      <dt>User agent</dt><dd class="mono snippet">{{ event.user_agent or '-' }}</dd>
+    </dl>
+    <div class="explain">
+      <h3>Payload snippet</h3>
+      <pre class="snippet-box">{{ event.snippet or '-' }}</pre>
+      <h3>What was attempted</h3>
+      <p class="arabic">{{ labels.describe(event.category).summary }}</p>
+      <h3>Recommended actions</h3>
+      <p class="arabic">{{ labels.describe(event.category).action }}</p>
+      {% if event.analysis %}
+      <h3>AI analysis</h3>
+      <p class="analysis">{{ event.analysis }}</p>
+      {% endif %}
+    </div>
+  </div>
+  <h3>The request as received</h3>
+  <pre class="raw">{{ event.method }} {{ event.url or event.path }}{% if event.query and not event.url %}
+?{{ event.query }}{% endif %}
+
+{{ event.headers or 'no headers were captured' }}{% if event.body %}
+
+{{ event.body }}{% endif %}</pre>
+  {% if is_owner %}
+  <form method="post" action="{{ prefix }}/admin/delete">
+    <input type="hidden" name="what" value="event">
+    <input type="hidden" name="id" value="{{ event.id }}">
+    <input type="hidden" name="next" value="{{ prefix }}/event/{{ event.id }}">
+    <label>Delete this event: type DELETE to confirm <input name="confirm" type="text" autocomplete="off" placeholder="DELETE"></label>
+    <button type="submit" class="danger">Delete event #{{ event.id }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

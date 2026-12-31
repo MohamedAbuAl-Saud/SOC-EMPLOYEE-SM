@@ -1,0 +1,82 @@
+SOC-EMPLOYEE-SM
+Copyright (c) 2026 Mohamed Abu Al-Saud Izzat. All rights reserved.
+Contact: @A_Y_TR
+
+SOC-EMPLOYEE-SM is licensed, not sold. This licence tells you exactly what you may
+and may not do with the software, and it replaces any earlier licence shipped
+with this product.
+
+1. WHAT YOU MAY DO
+
+You may install and use SOC-EMPLOYEE-SM free of charge for personal use: on your own
+machine, on your own server, or on a server you control, to protect a site you
+own or operate yourself.
+
+You may read the source code, change it for your own use, and keep your changes
+private.
+
+2. WHAT YOU MAY NOT DO
+
+You may not sell SOC-EMPLOYEE-SM, and you may not charge anyone for it, in whole or
+in part.
+
+You may not redistribute it. That covers publishing the archive or the source,
+sharing it on a forum, a marketplace, a package registry, a course, a torrent or
+any download page, and passing it to another person or company as a copy.
+
+You may not use SOC-EMPLOYEE-SM inside a paid service. If you run it for clients, as
+part of a managed service, a hosting plan, a monitoring subscription or any
+product or service you charge for, you need written permission from the copyright
+holder first.
+
+You may not remove, hide or alter the copyright notices, the credit line, the
+author name or the licence text, in the source, the interface, the PDF reports,
+the alerts or any documentation.
+
+You may not use the author's name, or the product name, to endorse or promote
+anything without written permission.
+
+3. PERMISSION
+
+Any use outside this licence, including a commercial licence, a redistribution
+right or use inside a paid service, needs the copyright holder's written
+permission. Ask first: @A_Y_TR.
+
+4. NO WARRANTY
+
+SOC-EMPLOYEE-SM is provided "as is", without warranty of any kind, express or implied,
+including but not limited to the warranties of merchantability, fitness for a
+particular purpose and non-infringement. The author does not warrant that the
+software will detect every attack, that it will be free of errors, or that it
+will be uninterrupted.
+
+5. LIMITATION OF LIABILITY
+
+In no event shall the author be liable for any claim, damage or other liability,
+whether in an action of contract, tort or otherwise, arising from, out of or in
+connection with the software or the use of the software. You run it on your own
+systems, at your own risk, and you remain responsible for the security of those
+systems.
+
+6. TERMINATION
+
+This licence ends automatically if you break any of its terms. On termination you
+must stop using SOC-EMPLOYEE-SM and delete every copy you hold.
+
+7. THIRD-PARTY COMPONENTS
+
+SOC-EMPLOYEE-SM uses the following open-source components, each under its own licence,
+which apply to those components and not to SOC-EMPLOYEE-SM itself:
+
+  Flask                BSD 3-Clause
+  Werkzeug             BSD 3-Clause
+  gunicorn             MIT
+  requests             Apache 2.0
+  reportlab            BSD 3-Clause
+  google-genai         Apache 2.0
+  DejaVu Sans fonts    Bitstream Vera and public domain amendments
+
+Their licence texts are available from the projects themselves and are not
+restricted by this licence.
+
+Copyright (c) 2026 Mohamed Abu Al-Saud Izzat. All rights reserved.

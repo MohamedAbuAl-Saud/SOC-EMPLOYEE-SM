@@ -1,0 +1,30 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in &middot; SOC-EMPLOYEE-SM</title>
+  <link rel="stylesheet" href="{{ url_for('dashboard.static', filename='app.css') }}">
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <div class="brand center">
+      <span class="shield">&#128737;</span>
+      <div>
+        <strong>SOC-EMPLOYEE-SM</strong>
+        <small>protected dashboard</small>
+      </div>
+    </div>
+    <form method="post" action="{{ prefix }}/login">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" autofocus>
+      <button type="submit">Sign in</button>
+      {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    </form>
+    <p class="hint">Sign in with the password the installer printed. Five wrong passwords lock this address out for an hour. Team accounts are created inside the console.</p>
+    <p class="page-credit">© 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR</p>
+  </div>
+</body>
+</html>

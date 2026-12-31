@@ -1,0 +1,47 @@
+# SOC-EMPLOYEE-SM
+# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soc-employee-sm"
+version = "1.0.1"
+description = "Drop-in web application attack monitor: rule-based detection, incidents, Telegram alerts, Gemini analysis and a dashboard."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Mohamed Abu Al-Saud Izzat" },
+]
+maintainers = [
+  { name = "Mohamed Abu Al-Saud Izzat" },
+]
+keywords = ["security", "waf", "monitoring", "telegram", "incident-response"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: Security",
+]
+dependencies = [
+  "flask>=3.0,<4",
+  "requests>=2.31,<3",
+  "gunicorn>=21",
+  "google-genai>=1.0",
+]
+
+[project.optional-dependencies]
+pdf = ["reportlab>=4.0", "arabic-reshaper>=3.0", "python-bidi>=0.4"]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://t.me/A_Y_TR"
+Source = "https://t.me/A_Y_TR"
+
+[tool.setuptools]
+packages = ["soc_employee_sm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

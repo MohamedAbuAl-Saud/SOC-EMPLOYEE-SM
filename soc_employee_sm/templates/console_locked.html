@@ -1,0 +1,20 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Console locked</title>
+  <link rel="stylesheet" href="{{ prefix }}/static/app.css">
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <h1>Console locked</h1>
+    <p>Too many wrong passwords from this address. The console refuses sign-in from it for another <strong>{{ minutes }} minutes</strong>.</p>
+    <p class="sub">Nobody can sign in from here until the lock lifts. A correct password does not skip it.</p>
+    <p class="sub">Checked at {{ moment }}.</p>
+  </div>
+  <p class="page-credit">© 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR</p>
+</body>
+</html>
