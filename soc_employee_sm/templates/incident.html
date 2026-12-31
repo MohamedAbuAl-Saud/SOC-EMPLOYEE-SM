@@ -35,9 +35,9 @@
     </dl>
     <div class="explain">
       <h3>What was attempted</h3>
-      <p class="arabic">{{ incident.text.summary }}</p>
+      <p class="plain">{{ incident.text.summary }}</p>
       <h3>Recommended actions</h3>
-      <p class="arabic">{{ incident.text.action }}</p>
+      <p class="plain">{{ incident.text.action }}</p>
       {% if analysis %}
       <h3>AI analysis</h3>
       <p class="analysis">{{ analysis }}</p>
@@ -152,7 +152,7 @@
       <span class="sev {{ 'critical' if finding.verdict == 'malicious' else ('medium' if finding.verdict == 'suspicious' else 'low') }}">{{ finding.verdict }}</span>
       <span class="mono">{{ finding.score }}/100</span>
       <span class="mono time">{{ finding.created_at|local }}</span>
-      <p class="arabic">{{ finding.detail }}</p>
+      <p class="plain">{{ finding.detail }}</p>
     </li>
     {% endfor %}
   </ol>
@@ -185,6 +185,7 @@
   <div class="panel-head"><h2>Delete this incident</h2><span class="sub">the only way anything is removed</span></div>
   <p class="sub">Deleting removes incident #{{ incident.id }}, its events and the analyst findings. The deletion is written to the audit log with your name. Nothing else in the product deletes records.</p>
   <form method="post" action="{{ prefix }}/admin/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="what" value="incident">
     <input type="hidden" name="id" value="{{ incident.id }}">
     <input type="hidden" name="next" value="{{ prefix }}/incidents">

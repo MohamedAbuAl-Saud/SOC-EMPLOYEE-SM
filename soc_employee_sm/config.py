@@ -68,6 +68,9 @@ class Settings:
     max_body_bytes: int = 1048576
     max_query_length: int = 4096
     max_params: int = 64
+    max_header_count: int = 64
+    max_header_bytes: int = 8192
+    max_line_length: int = 8192
     snippet_length: int = 240
     telegram_enabled: bool = False
     telegram_bot_token: str = ""
@@ -155,6 +158,9 @@ def load_settings(env_path=".env", env=None):
         max_body_bytes=_integer("MAX_BODY_BYTES", Settings.max_body_bytes, environment, file_values),
         max_query_length=_integer("MAX_QUERY_LENGTH", Settings.max_query_length, environment, file_values),
         max_params=_integer("MAX_PARAMS", Settings.max_params, environment, file_values),
+        max_header_count=_integer("MAX_HEADER_COUNT", Settings.max_header_count, environment, file_values),
+        max_header_bytes=_integer("MAX_HEADER_BYTES", Settings.max_header_bytes, environment, file_values),
+        max_line_length=_integer("MAX_LINE_LENGTH", Settings.max_line_length, environment, file_values),
         snippet_length=_integer("SNIPPET_LENGTH", Settings.snippet_length, environment, file_values),
         telegram_enabled=_flag("TELEGRAM_ENABLED", Settings.telegram_enabled, environment, file_values),
         telegram_bot_token=_text("TELEGRAM_BOT_TOKEN", Settings.telegram_bot_token, environment, file_values),

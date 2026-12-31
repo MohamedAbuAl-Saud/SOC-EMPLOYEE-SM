@@ -115,6 +115,7 @@ def app(tmp_path, rules_dir):
     return application, store
 
 
+
 def signed_in(application):
     client = application.test_client()
     client.post("/_monitor/login", data={"password": "test-password"})

@@ -1,5 +1,7 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import re
+
 import pytest
 
 from soc_employee_sm.app import create_app
@@ -277,3 +279,4 @@ def test_the_guard_lists_what_it_is_holding(app):
     assert rows[0]["ip"] == PUBLIC
     assert rows[0]["kind"] == "locked"
     assert rows[0]["minutes"] > 0
+

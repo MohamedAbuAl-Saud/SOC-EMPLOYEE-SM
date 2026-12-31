@@ -37,7 +37,7 @@ Restart the monitor. The dashboard header shows `AI analysis on` when the Gemini
 curl -s "http://127.0.0.1:8080/search?q=1%20UNION%20SELECT%20pass%20FROM%20users" > /dev/null
 ```
 
-Within a second the bot should send an `ATTACK EVENT` message with the rule, the client, the escaped payload and, when a Gemini key is set, three lines of Arabic analysis.
+Within a second the bot should send an `ATTACK EVENT` message with the rule, the client, the escaped payload and, when a Gemini key is set, three lines of analysis.
 
 To see the exact text without sending anything:
 

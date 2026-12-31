@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-pdf = ["reportlab>=4.0", "arabic-reshaper>=3.0", "python-bidi>=0.4"]
+pdf = ["reportlab>=4.0"]
 dev = ["pytest>=8"]
 
 [project.urls]

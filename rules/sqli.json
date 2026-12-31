@@ -79,7 +79,7 @@
       "name": "Hex or char encoded statement",
       "severity": "medium",
       "description": "Statements rebuilt from hex or CHAR() so that a keyword filter does not see the words.",
-      "pattern": "(?i)\\b(?:0x[0-9a-f]{8,}|char\\s*\\(\\s*\\d{2,3}\\s*(?:,\\s*\\d{2,3}\\s*){2,}\\))",
+      "pattern": "(?i)\\b(?:0x[0-9a-f]{8,}|char\\s*\\(\\s*\\d{2,3}\\s*,\\s*\\d{2,3}\\s*(?:,\\s*\\d{2,3}\\s*){0,4}\\))",
       "technique": "T1190"
     }
   ]

@@ -132,7 +132,7 @@ table.grid td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertic
 table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.grid tbody tr:last-child td { border-bottom: none; }
 table.grid tr:hover td { background: #f9fbfd; }
-table.grid td.arabic { max-width: 420px; color: var(--text); font-size: 13px; }
+table.grid td.plain { max-width: 420px; color: var(--text); font-size: 13px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #33415c; white-space: nowrap; }
 .snippet { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #8a3418; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log td { font-size: 12.5px; }
@@ -208,7 +208,7 @@ button.ghost:hover { color: var(--accent); border-color: var(--accent); backgrou
 .facts dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; }
 .facts dd { margin: 0; }
 .explain h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--muted); margin: 16px 0 6px; }
-.arabic { color: var(--text); font-size: 13.5px; line-height: 1.7; margin: 0; }
+.plain { color: var(--text); font-size: 13.5px; line-height: 1.7; margin: 0; }
 .analysis { background: #f0f7ff; border: 1px solid #cfe2f7; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; }
 .snippet-box {
   background: var(--panel-2);
@@ -253,6 +253,21 @@ button.ghost:hover { color: var(--accent); border-color: var(--accent); backgrou
   background: #ffffff; border: 1px solid var(--line-strong); color: var(--text);
   border-radius: 8px; padding: 8px 10px; font-size: 13px; text-transform: none; letter-spacing: 0;
 }
+.ruleform label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 15px 0 5px; }
+.ruleform .fieldlabel { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 0 0 8px; }
+.ruleform > div > label:first-child { margin-top: 0; }
+.ruleform button { margin-top: 18px; }
+.ruleform input, .ruleform select, .ruleform textarea {
+  background: #ffffff; border: 1px solid var(--line-strong); color: var(--text);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%;
+}
+.ruleform input[type=checkbox] { width: auto; margin: 0; }
+.ruleform label.inline {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0;
+  font-size: 12.5px; color: var(--text); text-transform: none; letter-spacing: 0;
+}
+.ruleform .targets { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 2px 0 16px; }
+.ruleform .sub { margin: 5px 0 14px; }
 .settingsform { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; margin-bottom: 14px; }
 .settingsform .check { display: flex; align-items: center; gap: 8px; text-transform: none; }
 .settingsform button { align-self: end; height: 38px; }

@@ -36,9 +36,9 @@
       <h3>Payload snippet</h3>
       <pre class="snippet-box">{{ event.snippet or '-' }}</pre>
       <h3>What was attempted</h3>
-      <p class="arabic">{{ labels.describe(event.category).summary }}</p>
+      <p class="plain">{{ labels.describe(event.category).summary }}</p>
       <h3>Recommended actions</h3>
-      <p class="arabic">{{ labels.describe(event.category).action }}</p>
+      <p class="plain">{{ labels.describe(event.category).action }}</p>
       {% if event.analysis %}
       <h3>AI analysis</h3>
       <p class="analysis">{{ event.analysis }}</p>
@@ -54,6 +54,7 @@
 {{ event.body }}{% endif %}</pre>
   {% if is_owner %}
   <form method="post" action="{{ prefix }}/admin/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="what" value="event">
     <input type="hidden" name="id" value="{{ event.id }}">
     <input type="hidden" name="next" value="{{ prefix }}/event/{{ event.id }}">

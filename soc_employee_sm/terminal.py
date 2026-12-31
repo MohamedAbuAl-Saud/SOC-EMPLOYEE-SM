@@ -134,6 +134,37 @@ def plain_snapshot(settings, store):
     return "\n".join(lines)
 
 
+class TextCanvas:
+    def __init__(self, rows, columns):
+        self.rows = rows
+        self.columns = columns
+        self.grid = [[" "] * columns for _ in range(rows)]
+
+    def erase(self):
+        self.grid = [[" "] * self.columns for _ in range(self.rows)]
+
+    def refresh(self):
+        return None
+
+    def getmaxyx(self):
+        return self.rows, self.columns
+
+    def addnstr(self, row, column, text, length, attribute=0):
+        if row < 0 or row >= self.rows:
+            return
+        limit = min(self.columns - 1, column + max(0, length))
+        position = column
+        for character in str(text):
+            if position >= limit:
+                break
+            if 0 <= position < self.columns:
+                self.grid[row][position] = character
+            position += 1
+
+    def text(self):
+        return "\n".join("".join(line).rstrip() for line in self.grid)
+
+
 class Screen:
     def __init__(self, settings, store):
         self.settings = settings
@@ -317,16 +348,31 @@ def curses_key_enter():
     return curses.KEY_ENTER
 
 
+def render_frame(settings, store, view=0, rows=34, columns=140):
+    screen = Screen(settings, store)
+    screen.view = view
+    canvas = TextCanvas(rows, columns)
+    screen.draw(canvas)
+    return canvas.text()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="soc-employee-sm console", description="Terminal interface with the same data as the web console.")
     parser.add_argument("--dir", default="/opt/soc-employee-sm")
     parser.add_argument("--once", action="store_true", help="print a snapshot and exit")
+    parser.add_argument("--frame", action="store_true", help="print one drawn frame at the given size and exit")
+    parser.add_argument("--view", type=int, default=0, choices=(0, 1, 2, 3))
+    parser.add_argument("--size", default="140x34")
     args = parser.parse_args(argv)
     try:
         settings, store = open_store(args.dir)
     except Exception as problem:
         print("Cannot open the installation at %s: %s" % (args.dir, problem), file=sys.stderr)
         return 1
+    if args.frame:
+        rows, _, columns = args.size.partition("x")
+        print(render_frame(settings, store, args.view, int(rows), int(columns)))
+        return 0
     if args.once or not sys.stdout.isatty():
         print(plain_snapshot(settings, store))
         return 0

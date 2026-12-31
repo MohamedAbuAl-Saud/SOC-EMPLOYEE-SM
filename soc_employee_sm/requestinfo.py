@@ -1,12 +1,21 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import ipaddress
+
 from flask import request
 
 from .payload import RequestParts, flatten_headers
 
 
+def _is_local_peer():
+    try:
+        return ipaddress.ip_address(request.remote_addr or "").is_loopback or ipaddress.ip_address(request.remote_addr or "").is_private
+    except ValueError:
+        return False
+
+
 def client_ip(settings):
-    if settings.trust_proxy_headers:
+    if settings.trust_proxy_headers and _is_local_peer():
         forwarded = request.headers.get("X-Forwarded-For")
         if forwarded:
             return forwarded.split(",")[0].strip()

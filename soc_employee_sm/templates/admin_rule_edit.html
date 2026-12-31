@@ -21,7 +21,8 @@
     {% for error in errors %}<li>{{ error }}</li>{% endfor %}
   </ul>
   {% endif %}
-  <form method="post" action="{{ prefix }}/admin/rules/save">
+  <form class="ruleform" method="post" action="{{ prefix }}/admin/rules/save">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="previous_id" value="{{ editing }}">
     <div class="grid two">
       <div>
@@ -55,10 +56,12 @@
         </select>
       </div>
       <div>
-        <label>Where to look</label>
-        {% for name in targets %}
-        <label class="inline"><input type="checkbox" name="targets" value="{{ name }}" {{ 'checked' if name in values.targets }}> {{ name.replace('_', ' ') }}</label>
-        {% endfor %}
+        <span class="fieldlabel">Where to look</span>
+        <div class="targets">
+          {% for name in targets %}
+          <label class="inline"><input type="checkbox" name="targets" value="{{ name }}" {{ 'checked' if name in values.targets }}> {{ name.replace('_', ' ') }}</label>
+          {% endfor %}
+        </div>
 
         <label for="pattern">Pattern</label>
         <input id="pattern" name="pattern" value="{{ values.pattern }}" placeholder="(?i)/private-area">
@@ -84,7 +87,7 @@
 
 <section class="panel">
   <div class="panel-head"><h2>Test it before saving</h2><span class="sub">send a sample request through this rule only</span></div>
-  <div class="grid two">
+  <div class="ruleform grid two">
     <div>
       <label for="sample_method">Method</label>
       <input id="sample_method" name="sample_method" value="GET">
@@ -113,6 +116,7 @@ document.getElementById('test-rule').addEventListener('click', function () {
   });
   document.querySelectorAll('input[name=targets]:checked').forEach(function (box) { form.append('targets', box.value); });
   form.append('decode', document.querySelector('input[name=decode]').checked ? '1' : '');
+  form.append('csrf', '{{ csrf }}');
   ['method', 'path', 'query', 'body', 'user_agent'].forEach(function (name) {
     form.append('sample_' + name, document.getElementById('sample_' + name).value);
   });

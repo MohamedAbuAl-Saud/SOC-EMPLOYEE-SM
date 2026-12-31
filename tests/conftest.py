@@ -17,6 +17,29 @@ from soc_employee_sm.storage import Store
 BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
+@pytest.fixture(autouse=True)
+def auto_csrf(monkeypatch):
+    from flask.testing import FlaskClient
+
+    original = FlaskClient.post
+
+    def post(self, *args, **kwargs):
+        data = kwargs.get("data")
+        if isinstance(data, dict) and "csrf" not in data:
+            try:
+                with self.session_transaction() as session:
+                    token = session.get("csrf", "")
+            except Exception:
+                token = ""
+            if token:
+                data["csrf"] = token
+                kwargs["data"] = data
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(FlaskClient, "post", post)
+    yield
+
+
 @pytest.fixture(scope="session")
 def rule_list():
     return load_rules(ROOT / "rules")

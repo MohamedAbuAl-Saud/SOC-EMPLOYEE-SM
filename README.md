@@ -13,6 +13,8 @@ It is a monitor, not a firewall: it watches and reports by default, and only blo
 
 ## One page: what it is, what it does, what it costs
 
+**Who it is for.** One person who runs one website and wants to know when someone is attacking it, without buying a SOC platform, hiring an analyst or reading raw logs at midnight. It runs on the smallest VPS you have.
+
 **What it is.** One Python service. One container. One `.env`. A reverse proxy with a detection engine, an incident layer, a dashboard and an alert pipeline.
 
 **What it detects**
@@ -23,14 +25,14 @@ It is a monitor, not a firewall: it watches and reports by default, and only blo
 | Cross-site scripting | 10 | `<script>`, inline event handlers, `javascript:` URIs, SVG payloads, escaped and double-encoded markup |
 | Path traversal and file inclusion | 6 | `../../etc/passwd`, encoded traversal, PHP stream wrappers, absolute path reads |
 | Command injection | 6 | `;cmd`, pipes, `$(...)`, backticks, reverse shells, destructive commands |
-| Scanners and attack tools | 9 | sqlmap, nikto, nuclei, gobuster, wpscan, metasploit, commercial scanners |
-| Probe paths | 12 | `.env`, `.git`, `wp-login.php`, phpMyAdmin, actuator, backups, credential files |
+| Scanners and attack tools | 11 | sqlmap, nikto, nuclei, gobuster, wpscan, metasploit, commercial scanners |
+| Probe paths | 19 | `.env`, `.git`, `wp-login.php`, phpMyAdmin, actuator, backups, credential files |
 | Malformed and oversized requests | 8 | null bytes, control characters, broken percent encoding, header injection, oversized bodies |
 | Behaviour | 4 | login brute force, request floods, 404 bursts, repeated identical errors |
 | Availability | 5 | upstream 5xx, upstream timeout, upstream unreachable, site down, site recovered |
 | Browser reports | 2 | front-end JavaScript errors and 5xx that a visitor's browser saw |
 
-60 rules live in seven JSON files under `rules/`, each rule carrying an id, a name, a severity and a written description. The behaviour, availability and browser-report rules are built into the engine because they need state or a response, not a regular expression. Every rule has a true-positive test and every noisy one has a benign-traffic test next to it.
+69 rules live in seven JSON files under `rules/`, each rule carrying an id, a name, a severity and a written description. The behaviour, availability and browser-report rules are built into the engine because they need state or a response, not a regular expression. Every rule has a true-positive test and every noisy one has a benign-traffic test next to it.
 
 **What it will not catch.** Read this before you install it.
 
@@ -39,7 +41,7 @@ It is a monitor, not a firewall: it watches and reports by default, and only blo
 - No DDoS mitigation, no bot challenges, no CAPTCHA, no IP reputation feeds.
 - No malware or file upload scanning.
 - It watches HTTP requests and responses. It cannot see attacks inside an encrypted tunnel it is not part of, or attacks that never touch HTTP.
-- Traffic to the dashboard is not inspected, and the dashboard is protected by one shared password, not accounts.
+- Traffic to the dashboard is not run through the detection rules, and the console signs in with a password alone: no second factor, no email reset, no external identity provider.
 - Single site per instance. One upstream per deployment; run several instances for several sites.
 - State (counters, cooldowns, caches) lives in the process, so run exactly one worker process per instance (threads are fine). Scale by running more instances, not more workers.
 
@@ -71,11 +73,15 @@ There is no telemetry, no phone-home, no analytics.
 | | |
 | --- | --- |
 | ![Overview](docs/screenshots/06-overview.png) | ![Incident](docs/screenshots/03-incident.png) |
-| Open incidents by severity, then the raw event log | One incident: timeline, plain Arabic explanation, AI analysis, handled/ignore |
+| Open incidents by severity, then the raw event log | One incident: timeline, plain-English explanation, AI analysis, handled/ignore |
 | ![Incidents](docs/screenshots/04-incidents.png) | ![Event](docs/screenshots/05-event.png) |
 | Incident list with state filters | One event: rule, client, matched target, escaped payload |
 | ![Payloads](docs/screenshots/07-telegram-payload.png) | ![Admin](docs/screenshots/08-admin-status.png) |
 | The exact Telegram alert and daily digest text this run produced | Admin console: uptime, dependencies, blocked addresses |
+| ![ATT&CK](docs/screenshots/17-attack-view.png) | ![Settings](docs/screenshots/18-admin-settings.png) |
+| ATT&CK view: incidents grouped by tactic and by technique | Console settings: every value, applied live and written to the audit log |
+| ![Rule editor](docs/screenshots/19-rule-editor.png) | ![Terminal](docs/screenshots/20-terminal-console.png) |
+| Rule editor: pattern, ATT&CK technique, and a test against a sample request before saving | Terminal interface: the same incidents and settings over SSH, no browser |
 
 The Telegram image is the exact payload text the notifier sends, captured from a live run with a real Gemini analysis; the emoji that lead each block are stripped in that render because the build machine has no emoji font. A live delivery needs a working bot token in `.env` (the development token was revoked, so the delivered screenshot is not in this folder).
 
@@ -232,7 +238,7 @@ client ──► nginx (TLS) ──► attack monitor :8080 ──► your app (
                     ┌──────────────┼───────────────┬──────────────┐
                     ▼              ▼               ▼              ▼
                 rules engine   incidents      SQLite store    notifier
-                (60 rules)     (grouping)     (events, geo)   ├─ Telegram
+                (69 rules)     (grouping)     (events, geo)   ├─ Telegram
                     │              │                          └─ Gemini
                     └──────────────┴──► dashboard (/_monitor, password)
 ```
@@ -416,7 +422,7 @@ Log watching stores its file offsets, so a restart never re-reads or drops a lin
 Owner accounts see the console; analyst accounts are read-only and are refused server-side, not just in the template.
 
 - **Accounts**: create owner or analyst accounts, reset passwords, disable an account. Passwords are scrypt hashes with per-account salts.
-- **Rules**: all 60 rules with description, severity, 30-day hit count and a switch. A switch applies immediately, without a restart, and is written to the audit log.
+- **Rules**: all 69 rules with description, severity, 30-day hit count and a switch. A switch applies immediately, without a restart, and is written to the audit log.
 - **Settings**: mode, alert severity floor, cooldown, incident window, behaviour thresholds, retention, digest time, AI on/off. Stored as overrides, applied live.
 - **Blocked addresses**: the current blocks with expiry and reason, an immediate unblock, and a manual block form.
 - **Audit log**: append-only, every login attempt and every admin action with actor, target, detail, IP and time.
@@ -453,13 +459,24 @@ All editable values live in one `.env`; `.env.example` is the complete, commente
 
 ---
 
+## Security of the engine
+
+The monitor sits in front of your site, so the engine itself has to survive hostile input. Four things are done about it, and [`docs/security.md`](docs/security.md) says how each one was tested and what is still a limit.
+
+- **Regular expressions.** A bracket-aware scanner refuses backreferences, nested unbounded quantifiers and oversized patterns, both when rules load and when one is saved from the editor. Every value is capped at 8192 characters before a pattern sees it. Measured worst case: 9.6 ms for one request through all 69 rules, on deliberately hostile 8 KB input.
+- **Request guards.** A header block over 64 headers, 8192 bytes, or one value over 8192 characters is refused with 431. `Content-Length` together with `Transfer-Encoding` is refused with 400, because that is how request smuggling is built.
+- **The console.** A CSRF token on every change, `HttpOnly` and `SameSite=Lax` session cookies, scrypt password hashes, a lockout after five wrong passwords, and a 48-hour block when a console request matches a rule. `X-Forwarded-For` is honoured only from a loopback or private proxy, so a visitor cannot choose the address an incident is recorded against.
+- **Honest limits.** The regex check catches the shapes that cause catastrophic backtracking in practice, not every slow pattern; slow clients need a front proxy with header and body timeouts; and nothing here has been through an external penetration test.
+
+---
+
 ## Tests
 
 ```bash
 pip install pytest && python -m pytest
 ```
 
-367 tests, grouped by what they protect:
+391 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -467,7 +484,7 @@ pip install pytest && python -m pytest
 | Cross-site scripting rules, encoded and double-encoded | 15 |
 | Path traversal and file inclusion | 10 |
 | Command injection | 11 |
-| Scanners and probe paths | 8 + 15 |
+| Scanners and probe paths | 11 + 23 |
 | Malformed and oversized requests | 9 |
 | Behaviour rules: brute force, floods, 404 bursts, windows | 8 |
 | Proxy pass-through: methods, bodies, cookies, gzip, headers, block mode | 13 |
@@ -478,17 +495,22 @@ pip install pytest && python -m pytest
 | Daily digest: counts, downtime, once per day | 7 |
 | Health check: threshold, down, recovery | 5 |
 | Browser report endpoint: site key, rate limit, 5xx | 5 |
-| Storage, geo cache, settings validation, dashboard auth | 33 |
+| Storage, geo cache, settings validation, compatibility, dashboard auth | 46 |
 | Console guard: lockout, 48-hour block, unblock, audit | 16 |
 | Alert switches: per category, per severity, inbox and Telegram together | 11 |
-| Maintenance command: password, console path, status, unblock | 18 |
-| Deletion: owner-only, audited, nothing pruned | 4 |
+| Maintenance command: password, console path, status, unblock | 23 |
+| Admin console: deletion, address blocking, audit | 21 |
 | Incident detail: raw request, evidence, related activity, action | 6 |
 | ATT&CK mapping: every rule, the summary view, the PDF | 8 |
 | Rule editor: validation, save, preview, delete, audit | 16 |
 | Packet capture: frame decoding, HTTP parsing, evidence, clean off state | 9 |
 | Host and Windows log sources: parsers and pipeline | 13 |
 | Console settings: every field, validation, audit | 6 |
+| Password sign-in: hashing, roles, refusal of analysts | 9 |
+| PDF case file: sections, escaping, credit on every page | 6 |
+| Server log monitoring: nginx, Apache, Caddy JSON, auth | 9 |
+| Security of the engine: regex safety, request guards, CSRF, cookie | 24 |
+| Terminal interface: views, rendering, snapshot mode | 8 |
 
 ---
 
@@ -513,13 +535,13 @@ soc-employee-sm/
 │   ├── health.py         site health checks and down/recovery alerts
 │   ├── geoip.py          country lookup with cache, in the background
 │   ├── dashboard.py      login, overview, incidents, events, report endpoint
-│   ├── texts_ar.py       the Arabic wording for every category
+│   ├── texts.py          the wording for every category and rule
 │   ├── config.py         .env loading and validation
 │   ├── runtime.py        background workers and shutdown
 │   └── preview.py        print the exact Telegram text for a stored event
 ├── rules/                seven documented rule files
 ├── client/soc-watch.js   browser error reporter for app-level errors
-├── tests/                281 tests
+├── tests/                391 tests
 ├── install.sh            the guided installer
 ├── soc-employee-sm        the maintenance command
 ├── samples/              demo site, attack and benign traffic, benchmark

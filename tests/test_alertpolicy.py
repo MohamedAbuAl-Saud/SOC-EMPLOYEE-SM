@@ -55,6 +55,7 @@ def app(tmp_path):
     return application, store, transport
 
 
+
 def signed_in(application, password="test-password"):
     client = application.test_client()
     client.post("/_monitor/login", data={"username": "owner", "password": password})

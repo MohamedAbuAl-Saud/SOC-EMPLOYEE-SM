@@ -100,7 +100,7 @@
       "name": "Exposed development dependency",
       "severity": "high",
       "description": "Vendor directories that shipped with the application and can be abused remotely.",
-      "pattern": "(?i)/vendor/(?:phpunit|composer|symfony|laravel)/(?:[^/]+/)*[^/]*\\.(?:php|phar)",
+      "pattern": "(?i)/vendor/(?:phpunit|composer|symfony|laravel)/(?:[^/]+/){0,6}[^/]*\\.(?:php|phar)",
       "technique": "T1083"
     },
     {

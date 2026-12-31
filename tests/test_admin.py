@@ -1,5 +1,7 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import re
+
 import pytest
 
 from soc_employee_sm.app import create_app
@@ -173,3 +175,4 @@ def test_status_page_shows_dependencies(tmp_path):
 def _csrf(client):
     with client.session_transaction() as session:
         return session.get("csrf", "")
+

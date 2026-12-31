@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from soc_employee_sm import settings_registry
@@ -24,6 +26,7 @@ def app(tmp_path):
     application = create_app(settings, store=store, transport=FakeTransport())
     application.config["TESTING"] = True
     return application, store
+
 
 
 def signed_in(application):

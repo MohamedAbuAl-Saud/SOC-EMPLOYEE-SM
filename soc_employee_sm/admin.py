@@ -1,5 +1,7 @@
 # SOC-EMPLOYEE-SM
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
+import hmac
+
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from . import attack, requirements, rulebook, texts
@@ -31,6 +33,11 @@ def guard():
         return redirect(url_for("dashboard.login", next=request.path))
     if current_role() != "owner":
         abort(403)
+    if request.method == "POST":
+        token = session.get("csrf", "")
+        sent = request.form.get("csrf", "") or request.headers.get("X-CSRF-Token", "")
+        if not token or not sent or not hmac.compare_digest(sent, token):
+            abort(400)
     return None
 
 

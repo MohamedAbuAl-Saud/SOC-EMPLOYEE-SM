@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from flask import Flask, Response, abort, g, render_template, request
+from flask import Flask, Response, abort, g, render_template, request, session
 
 from . import rules as rule_loader
 from .accounts import Accounts
@@ -145,7 +145,7 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
 
     @app.context_processor
     def inject_globals():
-        return {"version": VERSION, "prefix": settings.dashboard_path}
+        return {"version": VERSION, "prefix": settings.dashboard_path, "csrf": session.get("csrf", "")}
 
     @app.template_filter("local")
     def local_time(value):
@@ -156,6 +156,25 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
         except (ValueError, TypeError):
             return value
         return moment.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+    @app.before_request
+    def guard_request_shape():
+        header_count = len(request.headers)
+        header_bytes = sum(len(key) + len(value) + 4 for key, value in request.headers.items())
+        longest = max([len(value) for value in request.headers.values()] or [0])
+        if header_count > settings.max_header_count or header_bytes > settings.max_header_bytes or longest > settings.max_line_length:
+            return Response(
+                render_template("error_page.html", title="Request rejected", status=431, detail="This request carries more header data than the monitor accepts."),
+                status=431,
+                mimetype="text/html",
+            )
+        if request.headers.get("Content-Length") and request.headers.get("Transfer-Encoding"):
+            return Response(
+                render_template("error_page.html", title="Request rejected", status=400, detail="This request sets both a length and a transfer encoding, which is how request smuggling is built."),
+                status=400,
+                mimetype="text/html",
+            )
+        return None
 
     @app.before_request
     def inspect_request():

@@ -56,6 +56,7 @@ def make_incident(application, ip=PUBLIC):
     return context.store.incidents(state="all")[0][0]
 
 
+
 def signed_in(application):
     client = application.test_client()
     client.post("/_monitor/login", data={"username": "owner", "password": "test-password"})

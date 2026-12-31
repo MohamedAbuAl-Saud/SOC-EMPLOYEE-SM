@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import attack
+from . import attack, safe_regex
 
 SEVERITIES = ("low", "medium", "high", "critical")
 STRUCTURAL_CHECKS = (
@@ -35,6 +35,9 @@ class Rule:
 
 
 def _compile(raw, rule_id):
+    risk = safe_regex.risky(raw)
+    if risk:
+        raise ValueError("rule %s uses %s" % (rule_id, risk))
     try:
         return re.compile(raw)
     except re.error as error:

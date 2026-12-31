@@ -3,5 +3,3 @@ requests>=2.31,<3
 gunicorn>=21
 google-genai>=1.0
 reportlab>=4.0
-arabic-reshaper>=3.0
-python-bidi>=0.4

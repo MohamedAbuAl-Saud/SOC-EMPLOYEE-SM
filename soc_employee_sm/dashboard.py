@@ -354,7 +354,7 @@ def incident_report(incident_id):
     if not row["escalated"]:
         return "This incident did not clear the escalation bar, so it has no report. Reason: %s" % row["escalation_reason"], 409
     if not pdf_report.available():
-        return "PDF export needs the optional reportlab, arabic-reshaper and python-bidi packages.", 501
+        return "PDF export needs the optional reportlab package.", 501
     events = context().store.incident_events(incident_id)
     analysis = next((event["analysis"] for event in events if event["analysis"]), "")
     related = context().store.events_for_ip(row["ip"], hours=168, limit=200) if row["ip"] else []

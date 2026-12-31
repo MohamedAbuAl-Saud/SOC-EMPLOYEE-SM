@@ -57,7 +57,7 @@
           <a href="{{ prefix }}/incident/{{ incident.id }}">#{{ incident.id }} {{ incident.title }}</a>
           <div class="sub">{{ incident.kind_label }} &middot; {{ incident.rule_id }}</div>
         </td>
-        <td class="arabic">{{ incident.text.summary }}</td>
+        <td class="plain">{{ incident.text.summary }}</td>
         <td>{{ incident.ip }}{% if incident.country %} <span class="sub">{{ incident.country }}</span>{% endif %}</td>
         <td class="num">{{ incident.count }}</td>
         <td class="mono">{{ incident.updated_at|local }}</td>

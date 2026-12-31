@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from . import attack, texts
+from . import attack, safe_regex, texts
 from .rules import SEVERITIES, STRUCTURAL_CHECKS, load_rules
 
 RULE_ID = re.compile(r"^[a-z][a-z0-9-]{2,49}$")
@@ -71,11 +71,18 @@ def validate(values, rules_dir, previous_id=None):
                 re.compile(values["pattern"])
             except re.error as problem:
                 errors.append("The pattern is not a valid regular expression: %s" % problem)
+            risk = safe_regex.risky(values["pattern"])
+            if risk:
+                errors.append("This pattern uses %s. Rewrite it without nested quantifiers, because a crafted request could stall the monitor." % risk)
     return errors
 
 
 def _shipped(rules_dir, rule_id):
-    for rule in load_rules(rules_dir):
+    try:
+        loaded = load_rules(rules_dir)
+    except (ValueError, FileNotFoundError):
+        return False
+    for rule in loaded:
         if rule.id == rule_id:
             return True
     return False

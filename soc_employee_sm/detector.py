@@ -2,7 +2,7 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 from dataclasses import dataclass
 
-from . import checks
+from . import checks, safe_regex
 from .payload import sanitize, variants
 
 
@@ -49,6 +49,7 @@ class Detector:
             for value in parts.values(target):
                 if not value:
                     continue
+                value = safe_regex.bounded(value)
                 candidates = variants(value) if rule.decode else (value,)
                 for candidate in candidates:
                     if rule.pattern.search(candidate):

@@ -43,6 +43,7 @@
             <a class="small link" href="{{ prefix }}/admin/rules/edit?rule_id={{ rule.id }}">Edit</a>
             {% if rule.id in custom %}
             <form method="post" action="{{ prefix }}/admin/rules/delete" class="inline" onsubmit="return confirm('Delete this custom rule?');">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
               <input type="hidden" name="rule_id" value="{{ rule.id }}">
               <button class="small ghost">Delete</button>
             </form>
