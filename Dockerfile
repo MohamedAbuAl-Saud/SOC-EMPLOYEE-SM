@@ -29,6 +29,6 @@ ENV DATABASE_PATH=/data/events.db \
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:8080%s/health' % os.environ.get('DASHBOARD_PATH','/_monitor'), timeout=4)"
+  CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s%s/health' % (os.environ.get('LISTEN_PORT','8080'), os.environ.get('DASHBOARD_PATH','/_monitor')), timeout=4)"
 
 CMD ["gunicorn", "--workers", "1", "--threads", "8", "--timeout", "60", "--graceful-timeout", "20", "--bind", "0.0.0.0:8080", "--access-logfile", "-", "soc_employee_sm.wsgi:app"]

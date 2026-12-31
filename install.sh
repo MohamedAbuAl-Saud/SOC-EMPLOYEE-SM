@@ -17,6 +17,8 @@ SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
 BIN_DIR="${BIN_DIR:-/usr/local/bin}"
 DRY_RUN=0
 ASSUME_YES=0
+UNINSTALL=0
+PURGE=0
 
 usage() {
   cat <<'USAGE'
@@ -38,6 +40,8 @@ Options
   --port PORT           local port the monitor listens on (default 8080)
   --yes                 do not ask anything
   --dry-run             only check prerequisites and print what would happen
+  --uninstall           stop and remove the service, the command and the unit file
+  --purge               with --uninstall, also delete the install directory and its database
   --help                this text
 USAGE
 }
@@ -61,6 +65,8 @@ while [ $# -gt 0 ]; do
     --analyst) ANALYST="$2"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --uninstall) UNINSTALL=1; shift ;;
+    --purge) PURGE=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown option: $1 (try --help)" ;;
   esac
@@ -107,6 +113,38 @@ valid_path() {
 }
 
 log "SOC-EMPLOYEE-SM $APP_VERSION installer"
+
+if [ "$UNINSTALL" -eq 1 ]; then
+  [ "$(id -u)" -eq 0 ] || die "run this with sudo, it removes the service and the command"
+  log "stopping and removing the service"
+  systemctl stop soc-employee-sm >/dev/null 2>&1 || true
+  systemctl disable soc-employee-sm >/dev/null 2>&1 || true
+  rm -f "$SYSTEMD_DIR/soc-employee-sm.service"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl reset-failed soc-employee-sm >/dev/null 2>&1 || true
+  note "removed $SYSTEMD_DIR/soc-employee-sm.service"
+  rm -f "$BIN_DIR/soc-employee-sm"
+  note "removed $BIN_DIR/soc-employee-sm"
+  if command -v docker >/dev/null 2>&1; then
+    docker image rm "soc-employee-sm:$APP_VERSION" >/dev/null 2>&1 || true
+    note "removed the local image soc-employee-sm:$APP_VERSION"
+  fi
+  if [ "$PURGE" -eq 1 ]; then
+    umount "$DIR/data" >/dev/null 2>&1 || true
+    rm -rf "$DIR" 2>/dev/null || true
+    if [ -e "$DIR" ]; then
+      warn "some of $DIR is still in use and was not removed"
+      note "left behind: $(ls -d "$DIR"/* 2>/dev/null | tr '\n' ' ')"
+      exit 1
+    fi
+    note "removed $DIR, including the database and .env"
+  else
+    note "kept $DIR: the database, the rules and .env are still there"
+    note "run 'sudo bash install.sh --uninstall --purge' to remove it too"
+  fi
+  printf '\nSOC-EMPLOYEE-SM %s is no longer installed.\n\n' "$APP_VERSION"
+  exit 0
+fi
 
 if [ "$(id -u)" -ne 0 ]; then
   die "run this with sudo, it installs Docker and writes to $DIR"
@@ -302,7 +340,7 @@ docker compose version >/dev/null 2>&1 || die "docker compose plugin is missing;
 
 log "preparing $DIR"
 mkdir -p "$DIR/data"
-for item in soc_employee_sm rules run.py Dockerfile docker-compose.yml requirements.txt pyproject.toml README.md LICENSE soc-employee-sm; do
+for item in soc_employee_sm rules run.py Dockerfile docker-compose.yml requirements.txt pyproject.toml README.md LICENSE soc-employee-sm install.sh; do
   if [ -e "$item" ]; then cp -r "$item" "$DIR/"; fi
 done
 cp .env.example "$DIR/.env.example"

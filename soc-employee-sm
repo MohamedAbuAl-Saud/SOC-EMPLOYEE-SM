@@ -20,6 +20,8 @@ SOC-EMPLOYEE-SM commands
   soc-employee-sm restart            restart the monitor
   soc-employee-sm stop               stop the monitor
   soc-employee-sm start              start the monitor
+  soc-employee-sm uninstall          remove the service and the command, keep the data
+  soc-employee-sm uninstall --purge  remove everything, including the database
 
 The monitor runs as the systemd service soc-employee-sm, so it also starts on boot.
 USAGE
@@ -48,6 +50,9 @@ case "$command" in
   restart) systemctl restart soc-employee-sm; systemctl --no-pager --lines=0 status soc-employee-sm || true ;;
   stop) systemctl stop soc-employee-sm; echo "Stopped. It stays stopped until you run: soc-employee-sm start" ;;
   start) systemctl start soc-employee-sm; echo "Started." ;;
+  uninstall)
+    shift || true
+    exec bash "$DIR/install.sh" --uninstall "$@" ;;
   help|-h|--help) usage ;;
   *) echo "Unknown command: $command" >&2; usage; exit 1 ;;
 esac
