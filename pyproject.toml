@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "soc-employee-sm"
-version = "1.0.1"
+version = "1.1.0"
 description = "Drop-in web application attack monitor: rule-based detection, incidents, Telegram alerts, Gemini analysis and a dashboard."
 readme = "README.md"
 license = { file = "LICENSE" }

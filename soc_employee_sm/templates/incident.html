@@ -60,6 +60,7 @@
     <div class="panel-head"><h2>Source</h2><span class="sub">where it came from</span></div>
     <dl class="facts">
       <dt>Address</dt><dd class="mono">{{ source.ip or 'internal' }}</dd>
+      <dt>Seen by</dt><dd>{{ request_row.source or 'proxy' }}</dd>
       <dt>Country</dt><dd>{{ source.country or 'not resolved' }}{% if source.code %} ({{ source.code }}){% endif %}</dd>
       <dt>Events from this address</dt><dd>{{ source.events }} in the last 7 days</dd>
       <dt>First seen</dt><dd class="mono">{{ source.first|local or '-' }}</dd>
@@ -74,6 +75,7 @@
       <dt>Rule</dt><dd class="mono">{{ incident.rule_id }}</dd>
       <dt>Name</dt><dd>{{ rule.name if rule else incident.rule_name }}</dd>
       <dt>Category</dt><dd>{{ incident.category }}</dd>
+      <dt>ATT&amp;CK</dt><dd>{{ technique.id }} &middot; {{ technique.name }}<div class="sub">{{ technique.tactic }}</div></dd>
       <dt>Severity</dt><dd><span class="sev {{ incident.severity }}">{{ incident.severity }}</span></dd>
       <dt>Matched in</dt><dd>{{ request_row.target if request_row else 'request' }}</dd>
       <dt>Why it fired</dt><dd>{{ rule.description if rule else 'The rule matched this request.' }}</dd>
@@ -96,6 +98,11 @@
   <button type="button" class="ghost" onclick="navigator.clipboard.writeText(document.getElementById('raw-request').innerText).then(function(){var b=document.getElementById('copy-note');b.textContent='Copied.';});">Copy the raw request</button>
   <span class="sub" id="copy-note"></span>
   <p class="sub">Evidence the rule matched on: <span class="mono">{{ request_row.target or 'request' }}</span> &rarr; <span class="mono snippet">{{ request_row.snippet or '-' }}</span></p>
+  {% if request_row.packet %}
+  <h3>Capture evidence</h3>
+  <p class="sub">The first bytes of the packet that carried this request, captured on the wire.</p>
+  <pre class="raw">{{ request_row.packet }}</pre>
+  {% endif %}
   <p class="sub">Received at <span class="mono">{{ request_row.ts|local }}</span> &middot; answered with status <span class="mono">{{ request_row.status_code or 'not recorded' }}</span></p>
   {% else %}
   <p class="empty">No request was captured for this incident.</p>

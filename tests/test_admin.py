@@ -126,6 +126,7 @@ def test_settings_change_applies_immediately(tmp_path):
             "digest_time": "07:30",
             "digest_enabled": "1",
         },
+        follow_redirects=True,
     )
     assert response.status_code == 200
     context = app.extensions["soc_employee_sm"]

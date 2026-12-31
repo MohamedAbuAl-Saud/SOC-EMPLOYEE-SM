@@ -1,0 +1,76 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}ATT&amp;CK coverage &middot; SOC-EMPLOYEE-SM{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/techniques">ATT&amp;CK</a>
+  {% if is_owner %}<a href="{{ prefix }}/admin/status">Admin</a>{% endif %}
+  <span class="who"><span class="avatar">{{ user[0]|upper }}</span>{{ user }}</span>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>MITRE ATT&amp;CK coverage</h2>
+    <span class="sub">{{ summary.total }} incidents in the last {{ hours }} hours &middot; {{ summary.mapped }} mapped to a technique</span>
+  </div>
+  <p class="sub">Every detection rule carries a technique. This view groups what was detected by tactic and by technique, so you can see which stage of an attack the site is being pushed towards.</p>
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <div class="panel-head"><h2>By tactic</h2></div>
+    {% if summary.tactics %}
+    <ul class="switchlist">
+      {% for name, count in summary.tactics %}
+      <li><span class="tactic">{{ name }}</span><span class="state on">{{ count }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No incidents in this window.</p>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>By technique</h2></div>
+    {% if summary.techniques %}
+    <table class="table">
+      <thead><tr><th>Technique</th><th>Tactic</th><th>Incidents</th></tr></thead>
+      <tbody>
+        {% for row in summary.techniques %}
+        <tr>
+          <td><span class="mono">{{ row.id }}</span> {{ row.name }}</td>
+          <td>{{ row.tactic }}</td>
+          <td class="num">{{ row.count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No incidents in this window.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Recent incidents</h2><span class="sub">with their technique</span></div>
+  <table class="table">
+    <thead><tr><th>Incident</th><th>Severity</th><th>Technique</th><th>Source</th><th>Last seen</th></tr></thead>
+    <tbody>
+      {% for incident in incidents %}
+      {% set info = incident %}
+      <tr>
+        <td><a href="{{ prefix }}/incident/{{ incident.id }}">#{{ incident.id }} {{ incident.title }}</a></td>
+        <td><span class="sev {{ incident.severity }}">{{ incident.severity }}</span></td>
+        <td><span class="mono">{{ incident.technique_id }}</span> {{ incident.technique_name }}<div class="sub">{{ incident.technique_tactic }}</div></td>
+        <td>{{ incident.ip }}</td>
+        <td class="mono">{{ incident.updated_at|local }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

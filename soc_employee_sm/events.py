@@ -25,6 +25,8 @@ class Event:
     url: str = ""
     headers: str = ""
     body: str = ""
+    packet: str = ""
+    source: str = ""
     signature: str = ""
     status_code: int = 0
     ts: str = ""

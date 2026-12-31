@@ -36,10 +36,82 @@
     <a href="{{ prefix }}/admin/rules">Rules</a>
     <a href="{{ prefix }}/admin/alerts">Alert switches</a>
     <a href="{{ prefix }}/admin/settings">Settings</a>
+    <a href="{{ prefix }}/admin/settings">Sources and switches</a>
     <a href="{{ prefix }}/admin/blocks">Blocked addresses</a>
     <a href="{{ prefix }}/admin/audit">Audit log</a>
     <a href="{{ prefix }}/admin/status">System status</a>
   </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Requirements</h2><span class="sub">what this host gives the monitor, and what is optional</span></div>
+  <table class="table">
+    <thead><tr><th>Requirement</th><th>State</th><th>This host</th></tr></thead>
+    <tbody>
+      {% for row in requirements %}
+      <tr>
+        <td>{{ row.name }}</td>
+        <td><span class="pill {{ 'ok' if row.status == 'ok' else ('bad' if row.status == 'fail' else 'muted') }}">{{ row.status }}</span></td>
+        <td>{{ row.detail }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>What is running</h2><span class="sub">every source, live or off, with the reason</span></div>
+  <table class="table">
+    <thead><tr><th>Source</th><th>State</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Web proxy</td>
+        <td><span class="pill ok">live</span></td>
+        <td>{{ settings.upstream_url }} &middot; {{ requests_seen }} requests seen since start</td>
+      </tr>
+      <tr>
+        <td>Server logs (nginx, auth, syslog)</td>
+        <td><span class="pill {{ 'ok' if logwatch.running else 'muted' }}">{{ 'live' if logwatch.running else 'off' }}</span></td>
+        <td>
+          {% if logwatch.enabled %}
+            {{ logwatch.present|length }} of {{ logwatch.sources|length }} files present &middot; {{ logwatch.processed }} lines read, {{ logwatch.matched }} findings
+            {% if logwatch.missing %}<div class="sub">missing: {{ logwatch.missing|join(', ') }}</div>{% endif %}
+          {% else %}
+            off. Switch it on under Settings, Log sources.
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td>Windows Event Log</td>
+        <td><span class="pill {{ 'ok' if logwatch.windows_present and logwatch.windows_enabled else 'muted' }}">{{ 'live' if logwatch.windows_present and logwatch.windows_enabled else 'off' }}</span></td>
+        <td>
+          {% if logwatch.windows_enabled %}
+            {{ logwatch.windows_path or 'no path set' }}{% if not logwatch.windows_present %} &middot; the file is not there yet{% endif %}
+          {% else %}
+            off. The setup is in docs/windows-events.md.
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td>Raw packet capture</td>
+        <td><span class="pill {{ 'ok' if packets.running else 'muted' }}">{{ 'live' if packets.running else 'off' }}</span></td>
+        <td>
+          {% if packets.running %}
+            {{ packets.interface }} &middot; {{ packets.packets }} packets, {{ packets.requests }} HTTP requests, {{ packets.events }} findings
+          {% elif packets.enabled %}
+            {{ packets.reason or 'not running' }}
+          {% else %}
+            off. Needs root and the capture switch under Settings.
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td>Last event</td>
+        <td><span class="pill">{{ latest_event|local or 'none yet' }}</span></td>
+        <td>Alerts sent: {{ notifier.sent }} &middot; failed: {{ notifier.failed }} &middot; grouped or muted: {{ notifier.skipped }}</td>
+      </tr>
+    </tbody>
+  </table>
 </section>
 
 <section class="panel">

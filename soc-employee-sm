@@ -14,6 +14,8 @@ SOC-EMPLOYEE-SM commands
   soc-employee-sm path               show or change the console path
   soc-employee-sm path my-console    move the console to /my-console
   soc-employee-sm unblock 1.2.3.4    lift a block on one address
+  soc-employee-sm console            the terminal interface, same data as the web console
+  soc-employee-sm console --once     print a snapshot and exit
   soc-employee-sm logs               follow the monitor's log
   soc-employee-sm restart            restart the monitor
   soc-employee-sm stop               stop the monitor
@@ -38,6 +40,10 @@ case "$command" in
     echo "The monitor restarted with the new path."
     ;;
   unblock) python3 -m soc_employee_sm.manage --dir "$DIR" unblock "$@" ;;
+  console)
+    shift || true
+    exec python3 -m soc_employee_sm.terminal --dir "$DIR" "$@"
+    ;;
   logs) docker compose logs -f monitor ;;
   restart) systemctl restart soc-employee-sm; systemctl --no-pager --lines=0 status soc-employee-sm || true ;;
   stop) systemctl stop soc-employee-sm; echo "Stopped. It stays stopped until you run: soc-employee-sm start" ;;

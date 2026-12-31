@@ -1,7 +1,7 @@
 # SOC-EMPLOYEE-SM
 
 **A drop-in SOC analyst for one website: rule-based attack detection, incidents, Telegram alerts, AI explanations and a dashboard.**
-Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.0.1 · Proprietary, all rights reserved
+Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.1.0 · Proprietary, all rights reserved
 
 ![Dashboard](docs/screenshots/06-overview.png)
 
@@ -119,6 +119,19 @@ Step 5 of 6  Console password
     Typing is hidden. Press Enter to accept a generated password.
     Password (Enter for a generated one):
 
+Step 6 of 6  The Gemini key (optional)
+    What it is: a free API key from Google that lets the tool read an incident
+    and explain it. Where to get it, one line at a time:
+      1. Open https://aistudio.google.com/apikey in a browser
+      2. Sign in with a Google account
+      3. Press Create API key
+      4. Choose or create a project when it asks
+      5. Copy the key it shows (it starts with AIza)
+      6. Paste it here and press Enter
+    It is checked with a real call before the install continues, never printed
+    back, and stored only in .env. Press Enter to skip and add it later in the
+    console under Settings.
+
 Step 6 of 6  SOC analyst team
     The analyst team reviews every escalated incident: triage, investigation,
     source intel and reporting. It needs a Gemini API key. Without one the
@@ -136,7 +149,30 @@ sudo bash install.sh --path my-console --analyst no                answer from t
 
 The installer writes `soc-employee-sm.service` and enables it: the monitor starts on boot and restarts itself if it stops. Its log is `journalctl -u soc-employee-sm`. `screen` works as a manual alternative when you want to watch the log in a terminal.
 
-**Requirements:** Ubuntu or Debian, 1 GB RAM, 1 vCPU, 2 GB free disk, root access, and outbound HTTPS (for the Telegram and Gemini APIs). The protected site can live anywhere, including a static host such as Vercel or Netlify; the monitor only needs its public URL.
+## Requirements
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| OS | Debian 11, Ubuntu 20.04, RHEL 8, Alma 8, Rocky 8, Fedora 38 | Debian 12, Ubuntu 22.04 or 24.04, RHEL 9, Alma 9, Rocky 9 |
+| Architecture | x86_64 or arm64 | x86_64 |
+| Memory | 512 MB | 1 GB |
+| Disk | 1 GB free | 2 GB free |
+| Python | 3.10 | 3.12 |
+| Ports | 8080 for the monitor, 80 and 443 for the proxy in front of it | the same, with a domain and TLS |
+
+Root is needed for the installer and for raw packet capture, and for nothing else. The installer detects apt, dnf, yum or zypper, checks the memory, disk and Python version, and says plainly what is missing instead of failing later. The full list, including every optional source and what happens without it, is in [`docs/requirements.md`](docs/requirements.md) and is shown in the console under Admin, System status.
+
+The protected site can live anywhere, including a static host such as Vercel or Netlify; the monitor only needs its public URL.
+
+## Compatibility
+
+- **Linux distributions:** Debian and Ubuntu, the RHEL family (RHEL, Alma, Rocky, Fedora) and SUSE, installed by apt, dnf, yum or zypper.
+- **Web servers and log formats:** nginx, Apache and any combined-format access log, plus Caddy's JSON log. The console lets you pick the format, and a line in a format the monitor does not know is skipped, never fatal.
+- **Deployment:** systemd on the host, or Docker and Docker Compose. Both images build for x86_64 and arm64.
+- **Python:** 3.10 and newer; the code is tested on 3.10.
+- **Browsers:** any current desktop or mobile browser. The console is plain HTML and CSS, with one small script on the rule editor page.
+
+Anything outside that list is not supported, and the tool says so rather than misbehaving quietly.
 
 **Without Docker (development)**
 
@@ -298,6 +334,57 @@ The monitor also reads the server's own logs, so an attack that never reached th
 - File offsets are stored in the database, so a restart never re-reads the same lines.
 - Off by default: set `LOG_WATCH_ENABLED=true` and list the files in `LOG_SOURCES`. In Docker, mount the host log directory read-only (the deploy compose file does it).
 
+## Terminal interface
+
+The same data and the same controls, without a browser:
+
+```bash
+soc-employee-sm console          # the interactive view
+soc-employee-sm console --once   # a snapshot printed to stdout, for logs and scripts
+```
+
+Four views on one screen, switched with Tab or the number keys: incidents (with severity, source, technique and the action keys `h` handled, `i` ignore, `o` reopen), the event stream of the last 24 hours, the state of every source and the last event, and the settings list, where Enter edits a value. A help line always shows the keys, and the whole thing is keyboard only, so it works over SSH on a small terminal.
+
+It reads and writes the same SQLite database and the same settings overrides as the web console, so a change made in one appears in the other, and every change is written to the audit log the same way. It uses only the standard library. If it is not attached to a terminal, or the terminal is too small, it prints a snapshot instead of failing.
+
+## Host and Windows logs
+
+The monitor reads more than web logs. Each source has its own switch in the console (Settings, Log sources), and the status page shows which ones are live, which files are missing and why a source is off.
+
+| Source | What is read | What it produces |
+| --- | --- | --- |
+| nginx access and error logs | every line through the detection rules, plus 5xx and `[error]` lines | attack and error events |
+| Linux auth and syslog | failed logins, successful logins, sudo commands, service start/stop/enable | brute-force, valid-account and persistence events |
+| Windows Event Log | an export of the security log as JSON lines: 4624, 4625, 4720, 4726, 4732, 7045 | logon, account and service-install events |
+
+Every one of them goes through the same pipeline, so a host or Windows event becomes an incident with a severity, an ATT&CK technique, an alert and a place in the case file, exactly like a web attack. The Windows setup is in [`docs/windows-events.md`](docs/windows-events.md); a missing file is a clean disabled state, never an error.
+
+## Raw packet capture
+
+Off by default. When it is on, the monitor reads frames straight from the interface, reassembles HTTP requests out of TCP payloads, runs the same rules over them and keeps the first bytes of the packet as evidence, which the incident page shows under Capture evidence.
+
+```ini
+PACKET_CAPTURE_ENABLED=true
+PACKET_INTERFACE=eth0          # empty lets the kernel pick
+PACKET_FILTER=tcp port 80 or tcp port 443
+PACKET_MAX_PER_SECOND=200
+```
+
+It needs root or the `CAP_NET_RAW` capability, and it only runs on Linux. If either is missing the console says exactly why ("packet capture needs root or the CAP_NET_RAW capability") and everything else keeps working. In Docker, add `cap_add: [NET_RAW]` and `network_mode: host` to the service if you want capture inside the container; the deploy compose file is written for the host-network case.
+
+## Rule editor
+
+Admin, Rules, New rule. Write a rule without touching a file: the id, the name, the category, the severity, the ATT&CK technique, where to look (path, query, body, cookie, user agent, headers), the regular expression or a structural check, and a sentence that explains what it means.
+
+- It validates before saving: the id must be unique, the pattern must compile, the technique must exist in the map.
+- Test it against a sample request first; the page shows the field it matched and the exact fragment.
+- Saving writes `rules/custom-<id>.json` in the same format as the shipped rules, reloads the engine and takes effect on the next request. Every save, edit and delete is written to the audit log.
+- Shipped rules can be disabled, never overwritten or deleted; your own rules can be deleted.
+
+## MITRE ATT&CK
+
+Every rule carries a technique, and so does every incident that comes from a log source. The incident page names the technique, its tactic and its id; the PDF case file prints it on the cover and in the indicators; and the ATT&CK view groups the last week of incidents by tactic and by technique so you can see which stage of an attack the site is being pushed towards.
+
 ## Console protection
 
 The console defends itself, and the policy is visible on the system status page.
@@ -372,7 +459,7 @@ All editable values live in one `.env`; `.env.example` is the complete, commente
 pip install pytest && python -m pytest
 ```
 
-287 tests, grouped by what they protect:
+367 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -397,6 +484,11 @@ pip install pytest && python -m pytest
 | Maintenance command: password, console path, status, unblock | 18 |
 | Deletion: owner-only, audited, nothing pruned | 4 |
 | Incident detail: raw request, evidence, related activity, action | 6 |
+| ATT&CK mapping: every rule, the summary view, the PDF | 8 |
+| Rule editor: validation, save, preview, delete, audit | 16 |
+| Packet capture: frame decoding, HTTP parsing, evidence, clean off state | 9 |
+| Host and Windows log sources: parsers and pipeline | 13 |
+| Console settings: every field, validation, audit | 6 |
 
 ---
 

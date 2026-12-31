@@ -416,3 +416,42 @@ table.table td {
   color: #8a94a6;
   letter-spacing: 0.02em;
 }
+
+.tactic {
+  font-size: 14px;
+  color: #1f2933;
+}
+
+.settingsgroup {
+  margin: 0 0 26px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid #eef1f6;
+}
+
+.settingsgroup h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.settingsgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px 24px;
+  margin-top: 12px;
+}
+
+.settingfield label {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6b82;
+  margin-bottom: 6px;
+}
+
+.settingfield input[type="text"],
+.settingfield input[type="number"],
+.settingfield select,
+.settingfield input:not([type]) {
+  width: 100%;
+}

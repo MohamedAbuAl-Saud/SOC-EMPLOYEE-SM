@@ -25,6 +25,7 @@ from .health import HealthMonitor
 from .live_settings import LiveSettings, apply_overrides
 from .logwatch import LogWatcher
 from .notifier import Notifier, TelegramTransport
+from .packets import PacketWatcher
 from .pipeline import record
 from .proxy import Proxy, UpstreamFailure
 from .requestinfo import build_parts, client_ip, is_dashboard
@@ -62,6 +63,7 @@ class Context:
     rules: dict
     prefix: str
     logwatch: object = None
+    packets: object = None
     console_guard: object = None
     policy: object = None
     started_at: float = 0.0
@@ -125,6 +127,7 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
     context.analysts = AnalystWorker(context)
     context.logwatch = LogWatcher(settings, store, context.detector)
     context.logwatch.attach(context)
+    context.packets = PacketWatcher(settings, context, clock)
     context.detector.set_disabled(store.disabled_rules())
     context.accounts.bootstrap(settings.dashboard_username, settings.dashboard_password)
     apply_overrides(context)
@@ -229,6 +232,10 @@ def create_app(settings=None, rules=None, store=None, transport=None, clock=time
         return context.proxy.build_response(upstream)
 
     return app
+
+
+def reload_rules(context):
+    return rule_loader.reload(context)
 
 
 def record_upstream_error(context, parts, status_code):

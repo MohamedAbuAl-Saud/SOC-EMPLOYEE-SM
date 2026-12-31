@@ -2,26 +2,21 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 from dataclasses import replace, fields
 
-EDITABLE = {
-    "mode": str,
-    "alert_min_severity": str,
-    "rule_cooldown_seconds": int,
-    "incident_window_minutes": int,
-    "brute_force_threshold": int,
-    "flood_threshold": int,
-    "notfound_threshold": int,
-    "digest_enabled": bool,
-    "digest_time": str,
-    "ai_enabled": bool,
-}
+from . import settings_registry
+
+EDITABLE = settings_registry.editable()
 
 
 def coerce(name, value):
     kind = EDITABLE[name]
-    if kind is bool:
+    if kind == "bool":
         return str(value).strip().lower() in ("1", "true", "yes", "on")
-    if kind is int:
+    if kind == "int":
         return int(str(value).strip())
+    if kind == "float":
+        return float(str(value).strip())
+    if kind == "secret":
+        return str(value).strip()
     return str(value).strip()
 
 
@@ -60,6 +55,10 @@ def apply_overrides(context):
     context.throttle.cooldown_seconds = settings.rule_cooldown_seconds
     context.notifier.min_severity = settings.alert_min_severity
     context.notifier.enabled = settings.telegram_enabled
+    for name in ("health", "logwatch", "packets"):
+        component = getattr(context, name, None)
+        if component is not None and hasattr(component, "refresh"):
+            component.refresh(settings)
     if getattr(context, "policy", None) is not None:
         context.policy.refresh()
     if context.analyst.available() != bool(settings.ai_enabled and settings.gemini_api_key):

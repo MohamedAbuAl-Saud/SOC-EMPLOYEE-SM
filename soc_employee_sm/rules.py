@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import attack
+
 SEVERITIES = ("low", "medium", "high", "critical")
 STRUCTURAL_CHECKS = (
     "null_byte",
@@ -29,6 +31,7 @@ class Rule:
     structural: str
     decode: bool
     description: str
+    technique: str = ""
 
 
 def _compile(raw, rule_id):
@@ -47,17 +50,22 @@ def _build_rule(document, entry):
     if structural and structural not in STRUCTURAL_CHECKS:
         raise ValueError("rule %s uses an unknown structural check %s" % (rule_id, structural))
     pattern = None if structural else _compile(entry["pattern"], rule_id)
+    category = document.get("category", "general")
+    technique = entry.get("technique") or attack.technique_for(rule_id, category)
+    if technique and not attack.valid(technique):
+        raise ValueError("rule %s uses an unknown ATT&CK technique %s" % (rule_id, technique))
     targets = tuple(entry.get("targets", document.get("targets", ["path", "query", "body", "cookie"])))
     return Rule(
         id=rule_id,
         name=entry.get("name", rule_id),
-        category=document.get("category", "general"),
+        category=category,
         severity=severity,
         targets=targets,
         pattern=pattern,
         structural=structural,
         decode=bool(entry.get("decode", document.get("decode", True))),
         description=entry.get("description", document.get("description", "")),
+        technique=technique,
     )
 
 
@@ -78,6 +86,18 @@ def load_rules(directory):
     if not rules:
         raise ValueError("no rules loaded from %s" % directory)
     return rules
+
+
+def build_one(document):
+    return _build_rule(document, document["rules"][0])
+
+
+def reload(context):
+    loaded = load_rules(context.settings.rules_dir)
+    context.detector.set_rules(loaded)
+    context.rules = rule_index(loaded)
+    context.detector.set_disabled(context.store.disabled_rules())
+    return context.rules
 
 
 def rule_index(rules):

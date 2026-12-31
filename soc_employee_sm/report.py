@@ -19,7 +19,7 @@ def available():
     return FONT_PATH.exists() and BOLD_PATH.exists()
 
 
-def build(incident, events, findings, analysis="", address_block=None, related=None):
+def build(incident, events, findings, analysis="", address_block=None, related=None, technique=None):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
@@ -89,6 +89,7 @@ def build(incident, events, findings, analysis="", address_block=None, related=N
         ("Severity", incident["severity"].upper()),
         ("State", incident["state"].capitalize()),
         ("Kind", incident["kind"].capitalize()),
+        ("ATT&CK technique", "%s %s (%s)" % (technique["id"], technique["name"], technique["tactic"]) if technique and technique.get("id") else "not mapped"),
         ("Source", "%s %s" % (incident["ip"] or "-", ("(%s)" % incident["country"]) if incident.get("country") else "")),
         ("Events", str(incident["count"])),
         ("Opened", incident["opened_at"]),
@@ -191,6 +192,7 @@ def build(incident, events, findings, analysis="", address_block=None, related=N
 
     story += [Paragraph("6. Indicators of compromise", h1)]
     ioc_rows = [
+        ("ATT&CK", "%s %s (%s)" % (technique["id"], technique["name"], technique["tactic"]) if technique and technique.get("id") else "not mapped"),
         ("Source address", incident["ip"] or "-"),
         ("Country", incident.get("country") or "unknown"),
         ("Rules", ", ".join(sorted({event["rule_id"] for event in events})) or "-"),

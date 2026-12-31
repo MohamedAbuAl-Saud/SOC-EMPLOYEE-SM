@@ -2,7 +2,7 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 services:
   monitor:
-    image: soc-employee-sm:1.0.1
+    image: soc-employee-sm:1.1.0
     build: ..
     restart: unless-stopped
     env_file:
@@ -17,6 +17,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
+      - ./rules:/app/rules
       - ./data:/data
       - /var/log/nginx:/logs/nginx:ro
       - /var/log:/logs/auth:ro

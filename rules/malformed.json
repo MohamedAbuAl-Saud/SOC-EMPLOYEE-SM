@@ -14,56 +14,64 @@
       "name": "Null byte in the request",
       "severity": "medium",
       "description": "A null byte is used to truncate a filename or to break a filter.",
-      "structural": "null_byte"
+      "structural": "null_byte",
+      "technique": "T1190"
     },
     {
       "id": "malformed-control-characters",
       "name": "Control characters in the request",
       "severity": "medium",
       "description": "Raw control bytes in the path, query or body, which no browser sends.",
-      "structural": "control_characters"
+      "structural": "control_characters",
+      "technique": "T1190"
     },
     {
       "id": "malformed-percent-encoding",
       "name": "Broken percent encoding",
       "severity": "low",
       "description": "A percent sign that does not start a valid escape, often a hand written payload.",
-      "structural": "invalid_percent_encoding"
+      "structural": "invalid_percent_encoding",
+      "technique": "T1190"
     },
     {
       "id": "malformed-parameter-flood",
       "name": "Too many parameters",
       "severity": "low",
       "description": "A query string with more parameters than any form produces, used to exhaust the parser.",
-      "structural": "too_many_parameters"
+      "structural": "too_many_parameters",
+      "technique": "T1190"
     },
     {
       "id": "malformed-overlong-query",
       "name": "Overlong query string",
       "severity": "low",
       "description": "A query string longer than the configured limit.",
-      "structural": "overlong_query"
+      "structural": "overlong_query",
+      "technique": "T1190"
     },
     {
       "id": "malformed-header-injection",
       "name": "Response header injection attempt",
       "severity": "high",
       "description": "A carriage return or line feed next to a header name, trying to add a header to the response.",
-      "structural": "header_injection"
+      "structural": "header_injection",
+      "technique": "T1190"
     },
     {
       "id": "malformed-oversized-body",
       "name": "Request body too large",
       "severity": "medium",
       "description": "A body above MAX_BODY_BYTES, which the proxy refuses to read.",
-      "structural": "oversized_body"
+      "structural": "oversized_body",
+      "technique": "T1190"
     },
     {
       "id": "malformed-double-encoded",
       "name": "Double encoded payload",
       "severity": "high",
       "description": "Payload markers encoded twice, a filter evasion technique.",
-      "structural": "double_encoded_payload"
+      "structural": "double_encoded_payload",
+      "technique": "T1190"
     }
   ]
 }

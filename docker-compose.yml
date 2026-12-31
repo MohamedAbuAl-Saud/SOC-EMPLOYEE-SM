@@ -3,7 +3,7 @@
 services:
   monitor:
     build: .
-    image: soc-employee-sm:1.0.1
+    image: soc-employee-sm:1.1.0
     restart: unless-stopped
     env_file:
       - .env
@@ -11,6 +11,7 @@ services:
       - "8080:8080"
     volumes:
       - ./data:/data
+      - ./rules:/app/rules
     healthcheck:
       test: ["CMD", "python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:8080%s/health' % os.environ.get('DASHBOARD_PATH','/_monitor'), timeout=4)"]
       interval: 30s

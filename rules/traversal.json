@@ -15,42 +15,48 @@
       "name": "Parent directory sequence",
       "severity": "high",
       "description": "Two dots and a separator, in slash, backslash or percent encoded form.",
-      "pattern": "(?:\\.\\./|\\.\\.\\\\|%2e%2e(?:%2f|/|\\\\)|\\.\\.%2f|\\.\\.%5c|%252e%252e)"
+      "pattern": "(?:\\.\\./|\\.\\.\\\\|%2e%2e(?:%2f|/|\\\\)|\\.\\.%2f|\\.\\.%5c|%252e%252e)",
+      "technique": "T1083"
     },
     {
       "id": "traversal-unix-target",
       "name": "Unix system file target",
       "severity": "high",
       "description": "Well known Unix files that attackers read once traversal works.",
-      "pattern": "(?i)(?:/etc/passwd|/etc/shadow|/etc/hosts|/proc/self/environ|/root/\\.ssh|/home/[a-z0-9_]+/\\.ssh)"
+      "pattern": "(?i)(?:/etc/passwd|/etc/shadow|/etc/hosts|/proc/self/environ|/root/\\.ssh|/home/[a-z0-9_]+/\\.ssh)",
+      "technique": "T1083"
     },
     {
       "id": "traversal-windows-target",
       "name": "Windows system file target",
       "severity": "high",
       "description": "Windows paths and files used as traversal proof.",
-      "pattern": "(?i)(?:[a-z]:\\\\\\\\?(?:windows|winnt|boot)|win\\.ini|boot\\.ini|\\\\\\\\windows\\\\\\\\system32)"
+      "pattern": "(?i)(?:[a-z]:\\\\\\\\?(?:windows|winnt|boot)|win\\.ini|boot\\.ini|\\\\\\\\windows\\\\\\\\system32)",
+      "technique": "T1083"
     },
     {
       "id": "traversal-stream-wrapper",
       "name": "PHP or stream wrapper",
       "severity": "high",
       "description": "php://, file://, data:// and similar wrappers used for local or remote file inclusion.",
-      "pattern": "(?i)\\b(?:php|file|data|expect|zip|phar|gopher|glob|compress\\.zlib)://"
+      "pattern": "(?i)\\b(?:php|file|data|expect|zip|phar|gopher|glob|compress\\.zlib)://",
+      "technique": "T1083"
     },
     {
       "id": "traversal-include-parameter",
       "name": "Include style parameter value",
       "severity": "medium",
       "description": "A parameter named like an include or template switch pointing at a path or a parent directory.",
-      "pattern": "(?i)\\b(?:include|require|template|tpl|page|file|path|doc|folder|load)\\s*=\\s*(?:/|\\.\\./|[a-z]:\\\\\\\\|\\.\\.\\\\)"
+      "pattern": "(?i)\\b(?:include|require|template|tpl|page|file|path|doc|folder|load)\\s*=\\s*(?:/|\\.\\./|[a-z]:\\\\\\\\|\\.\\.\\\\)",
+      "technique": "T1083"
     },
     {
       "id": "traversal-absolute-read",
       "name": "Absolute path read",
       "severity": "medium",
       "description": "A parameter that points straight at a sensitive absolute path.",
-      "pattern": "(?i)[=/](?:etc|var|usr|opt|srv|proc)/(?:passwd|shadow|hosts|www|config|\\.env|\\.git)"
+      "pattern": "(?i)[=/](?:etc|var|usr|opt|srv|proc)/(?:passwd|shadow|hosts|www|config|\\.env|\\.git)",
+      "technique": "T1083"
     }
   ]
 }

@@ -12,7 +12,13 @@
 {% endblock %}
 {% block content %}
 <section class="panel">
-  <div class="panel-head"><h2>Rules</h2><span class="sub">{{ rules|length }} rules, toggles apply immediately</span></div>
+  <div class="panel-head">
+    <h2>Rules</h2>
+    <span class="actions-inline">
+      <span class="sub">{{ rules|length }} rules, toggles apply immediately</span>
+      <a class="link" href="{{ prefix }}/admin/rules/edit">New rule</a>
+    </span>
+  </div>
   <table class="grid">
     <thead><tr><th>Rule</th><th>Category</th><th>Severity</th><th>Hits 30d</th><th>State</th><th></th></tr></thead>
     <tbody>
@@ -23,16 +29,25 @@
           <div class="sub mono">{{ rule.id }}</div>
           <div class="sub">{{ rule.description }}</div>
         </td>
-        <td>{{ rule.category }}</td>
+        <td>{{ rule.category }}<div class="sub mono">{{ rule.technique }}</div></td>
         <td><span class="sev {{ rule.severity }}">{{ rule.severity }}</span></td>
         <td class="mono num">{{ hits.get(rule.id, 0) }}</td>
         <td>{{ 'disabled' if rule.id in disabled else 'active' }}</td>
         <td>
-          <form method="post" class="inline">
-            <input type="hidden" name="rule_id" value="{{ rule.id }}">
-            <input type="hidden" name="enabled" value="{{ '1' if rule.id in disabled else '0' }}">
-            <button class="small {{ 'ghost' if rule.id in disabled else '' }}">{{ 'Enable' if rule.id in disabled else 'Disable' }}</button>
-          </form>
+          <span class="actions-inline">
+            <form method="post" class="inline">
+              <input type="hidden" name="rule_id" value="{{ rule.id }}">
+              <input type="hidden" name="enabled" value="{{ '1' if rule.id in disabled else '0' }}">
+              <button class="small {{ 'ghost' if rule.id in disabled else '' }}">{{ 'Enable' if rule.id in disabled else 'Disable' }}</button>
+            </form>
+            <a class="small link" href="{{ prefix }}/admin/rules/edit?rule_id={{ rule.id }}">Edit</a>
+            {% if rule.id in custom %}
+            <form method="post" action="{{ prefix }}/admin/rules/delete" class="inline" onsubmit="return confirm('Delete this custom rule?');">
+              <input type="hidden" name="rule_id" value="{{ rule.id }}">
+              <button class="small ghost">Delete</button>
+            </form>
+            {% endif %}
+          </span>
         </td>
       </tr>
       {% endfor %}

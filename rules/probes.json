@@ -12,133 +12,152 @@
       "name": "Environment file request",
       "severity": "critical",
       "description": "A request for .env, where credentials and keys usually live.",
-      "pattern": "(?i)(?:^|/)\\.env(?:\\.[a-z0-9]+)?(?:$|[/?])"
+      "pattern": "(?i)(?:^|/)\\.env(?:\\.[a-z0-9]+)?(?:$|[/?])",
+      "technique": "T1083"
     },
     {
       "id": "probe-git-directory",
       "name": "Git directory request",
       "severity": "high",
       "description": "A request inside .git, used to rebuild source code from a deployed site.",
-      "pattern": "(?i)/\\.git(?:/|$)"
+      "pattern": "(?i)/\\.git(?:/|$)",
+      "technique": "T1083"
     },
     {
       "id": "probe-wordpress-login",
       "name": "WordPress login or admin",
       "severity": "medium",
       "description": "wp-login.php and wp-admin, the entry points of WordPress brute force campaigns.",
-      "pattern": "(?i)/wp-(?:login\\.php|admin|content/plugins|includes)"
+      "pattern": "(?i)/wp-(?:login\\.php|admin|content/plugins|includes)",
+      "technique": "T1595.002"
     },
     {
       "id": "probe-database-panel",
       "name": "Database admin panel",
       "severity": "high",
       "description": "phpMyAdmin, adminer and similar panels, which should never be public.",
-      "pattern": "(?i)/(?:phpmyadmin|pma|myadmin|adminer(?:\\.php)?|dbadmin)(?:/|$|\\?)"
+      "pattern": "(?i)/(?:phpmyadmin|pma|myadmin|adminer(?:\\.php)?|dbadmin)(?:/|$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-admin-panel",
       "name": "Administration panel",
       "severity": "medium",
       "description": "Common management consoles and Java or Spring actuator endpoints.",
-      "pattern": "(?i)/(?:administrator(?:/index\\.php)?|manager/html|jmx-console|solr/admin|actuator(?:/[a-z]+)?|_ignition/execute-solution)(?:$|/|\\?)"
+      "pattern": "(?i)/(?:administrator(?:/index\\.php)?|manager/html|jmx-console|solr/admin|actuator(?:/[a-z]+)?|_ignition/execute-solution)(?:$|/|\\?)",
+      "technique": "T1595.002"
     },
     {
       "id": "probe-backup-file",
       "name": "Backup or archive request",
       "severity": "high",
       "description": "Archive and backup extensions requested from the web root.",
-      "pattern": "(?i)/[^/]{1,80}\\.(?:bak|old|orig|save|swp|sql|zip|tar|tgz|tar\\.gz|7z|rar|log)(?:$|\\?)"
+      "pattern": "(?i)/[^/]{1,80}\\.(?:bak|old|orig|save|swp|sql|zip|tar|tgz|tar\\.gz|7z|rar|log)(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-config-file",
       "name": "Configuration file request",
       "severity": "high",
       "description": "Config files requested directly instead of through the application.",
-      "pattern": "(?i)/(?:config|configuration|settings|database|db|secrets?)\\.(?:php|ya?ml|ini|conf|inc)(?:\\.(?:bak|old|save|orig))?(?:$|\\?)"
+      "pattern": "(?i)/(?:config|configuration|settings|database|db|secrets?)\\.(?:php|ya?ml|ini|conf|inc)(?:\\.(?:bak|old|save|orig))?(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-credentials",
       "name": "Credential file request",
       "severity": "critical",
       "description": "Cloud and SSH credential files, a direct attempt to steal keys.",
-      "pattern": "(?i)/(?:\\.aws/credentials|\\.ssh/id_(?:rsa|dsa|ecdsa|ed25519)|\\.kube/config|\\.npmrc|\\.netrc)(?:$|\\?)"
+      "pattern": "(?i)/(?:\\.aws/credentials|\\.ssh/id_(?:rsa|dsa|ecdsa|ed25519)|\\.kube/config|\\.npmrc|\\.netrc)(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-vcs-remnants",
       "name": "Version control remnants",
       "severity": "medium",
       "description": "svn, hg and bzr metadata left behind by an old deployment.",
-      "pattern": "(?i)/\\.(?:svn|hg|bzr)(?:/|$)"
+      "pattern": "(?i)/\\.(?:svn|hg|bzr)(?:/|$)",
+      "technique": "T1083"
     },
     {
       "id": "probe-server-info",
       "name": "Server status or metadata",
       "severity": "low",
       "description": "Status pages and OS metadata files that leak paths and versions.",
-      "pattern": "(?i)/(?:server-status|server-info|\\.DS_Store|web\\.config|phpinfo\\.php|test\\.php)(?:$|\\?)"
+      "pattern": "(?i)/(?:server-status|server-info|\\.DS_Store|web\\.config|phpinfo\\.php|test\\.php)(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-cms-enumeration",
       "name": "CMS enumeration",
       "severity": "low",
       "description": "Requests that list users or versions through the CMS API.",
-      "pattern": "(?i)/(?:xmlrpc\\.php|wp-json/wp/v2/users|readme\\.html|CHANGELOG\\.md|license\\.txt)(?:$|\\?)"
+      "pattern": "(?i)/(?:xmlrpc\\.php|wp-json/wp/v2/users|readme\\.html|CHANGELOG\\.md|license\\.txt)(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-phpunit",
       "name": "Exposed development dependency",
       "severity": "high",
       "description": "Vendor directories that shipped with the application and can be abused remotely.",
-      "pattern": "(?i)/vendor/(?:phpunit|composer|symfony|laravel)/(?:[^/]+/)*[^/]*\\.(?:php|phar)"
+      "pattern": "(?i)/vendor/(?:phpunit|composer|symfony|laravel)/(?:[^/]+/)*[^/]*\\.(?:php|phar)",
+      "technique": "T1083"
     },
     {
       "id": "probe-cgi-bin",
       "name": "CGI directory request",
       "severity": "high",
       "description": "A request into /cgi-bin/, where old scripts are often still executable.",
-      "pattern": "(?i)/cgi-bin/"
+      "pattern": "(?i)/cgi-bin/",
+      "technique": "T1083"
     },
     {
       "id": "probe-tomcat-manager",
       "name": "Tomcat manager",
       "severity": "high",
       "description": "The Tomcat manager and host-manager consoles, a classic deployment mistake.",
-      "pattern": "(?i)/(?:manager|host-manager)/(?:html|status|deploy)(?:$|/|\\?)"
+      "pattern": "(?i)/(?:manager|host-manager)/(?:html|status|deploy)(?:$|/|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-jenkins",
       "name": "Jenkins console",
       "severity": "high",
       "description": "An exposed Jenkins instance allows script execution on the host.",
-      "pattern": "(?i)/(?:jenkins|hudson)(?:/|$)"
+      "pattern": "(?i)/(?:jenkins|hudson)(?:/|$)",
+      "technique": "T1083"
     },
     {
       "id": "probe-kubernetes",
       "name": "Kubernetes API",
       "severity": "critical",
       "description": "The cluster API or its health endpoints, which should never be reachable from the internet.",
-      "pattern": "(?i)/(?:api/v1/namespaces|api/v1/pods|version/version|healthz|kube-system)"
+      "pattern": "(?i)/(?:api/v1/namespaces|api/v1/pods|version/version|healthz|kube-system)",
+      "technique": "T1083"
     },
     {
       "id": "probe-docker-api",
       "name": "Docker API",
       "severity": "critical",
       "description": "An exposed Docker socket API gives full control of the host.",
-      "pattern": "(?i)/(?:containers|images)/json(?:$|\\?)"
+      "pattern": "(?i)/(?:containers|images)/json(?:$|\\?)",
+      "technique": "T1083"
     },
     {
       "id": "probe-search-engine",
       "name": "Search or index console",
       "severity": "medium",
       "description": "Elasticsearch, OpenSearch and Solr endpoints that expose the whole index.",
-      "pattern": "(?i)/(?:_cat/indices|_cluster/health|_search\\?|solr/)"
+      "pattern": "(?i)/(?:_cat/indices|_cluster/health|_search\\?|solr/)",
+      "technique": "T1083"
     },
     {
       "id": "probe-actuator-endpoints",
       "name": "Spring actuator endpoints",
       "severity": "high",
       "description": "Actuator endpoints that leak configuration, environment or heap dumps.",
-      "pattern": "(?i)/actuator/(?:env|heapdump|gateway/routes|configprops|mappings)"
+      "pattern": "(?i)/actuator/(?:env|heapdump|gateway/routes|configprops|mappings)",
+      "technique": "T1083"
     }
   ]
 }

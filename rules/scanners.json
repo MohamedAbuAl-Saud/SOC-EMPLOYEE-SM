@@ -12,77 +12,88 @@
       "name": "sqlmap",
       "severity": "high",
       "description": "The most common SQL injection tool; any hit means someone is testing parameters.",
-      "pattern": "(?i)\\bsqlmap\\b"
+      "pattern": "(?i)\\bsqlmap\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-nikto",
       "name": "Nikto",
       "severity": "high",
       "description": "A web server scanner that requests hundreds of known problem paths.",
-      "pattern": "(?i)\\bnikto\\b"
+      "pattern": "(?i)\\bnikto\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-network-mapper",
       "name": "Network mapper",
       "severity": "medium",
       "description": "nmap, masscan and zgrab user agents seen during reconnaissance.",
-      "pattern": "(?i)\\b(?:nmap|masscan|zgrab|zmap)\\b"
+      "pattern": "(?i)\\b(?:nmap|masscan|zgrab|zmap)\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-nuclei",
       "name": "Nuclei template scanner",
       "severity": "high",
       "description": "A template scanner that fires thousands of known exploit checks.",
-      "pattern": "(?i)\\bnuclei\\b"
+      "pattern": "(?i)\\bnuclei\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-brute-tool",
       "name": "Brute force or fuzzing tool",
       "severity": "high",
       "description": "Tools built to guess credentials or to fuzz paths and parameters.",
-      "pattern": "(?i)\\b(?:hydra|medusa|patator|wfuzz|ffuf|gobuster|dirbuster|dirb|feroxbuster)\\b"
+      "pattern": "(?i)\\b(?:hydra|medusa|patator|wfuzz|ffuf|gobuster|dirbuster|dirb|feroxbuster)\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-wordpress",
       "name": "WordPress scanner",
       "severity": "high",
       "description": "wpscan and similar tools that enumerate WordPress plugins and users.",
-      "pattern": "(?i)\\bwpscan\\b"
+      "pattern": "(?i)\\bwpscan\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-commercial",
       "name": "Commercial vulnerability scanner",
       "severity": "medium",
       "description": "Acunetix, Nessus, OpenVAS, AppScan and similar products; often an authorised test, worth confirming.",
-      "pattern": "(?i)\\b(?:acunetix|nessus|openvas|appscan|netsparker|detectify|qualys|burpsuite|zaproxy|owasp zap)\\b"
+      "pattern": "(?i)\\b(?:acunetix|nessus|openvas|appscan|netsparker|detectify|qualys|burpsuite|zaproxy|owasp zap)\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-exploit-kit",
       "name": "Exploitation framework",
       "severity": "high",
       "description": "Metasploit and other frameworks that send exploit payloads.",
-      "pattern": "(?i)\\b(?:metasploit|msfconsole|cobalt\\s*strike|beef|xray)\\b"
+      "pattern": "(?i)\\b(?:metasploit|msfconsole|cobalt\\s*strike|beef|xray)\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-generic-bot",
       "name": "Generic attack script",
       "severity": "low",
       "description": "Scripting clients that are almost always an automated probe rather than a browser.",
-      "pattern": "(?i)^(?:python-urllib|python-requests/2\\.[0-2]|go-http-client|libwww-perl|masscan|zmeu|morfeus)"
+      "pattern": "(?i)^(?:python-urllib|python-requests/2\\.[0-2]|go-http-client|libwww-perl|masscan|zmeu|morfeus)",
+      "technique": "T1595"
     },
     {
       "id": "scanner-web-fingerprint",
       "name": "Web fingerprinting tool",
       "severity": "medium",
       "description": "whatweb, wafw00f, httpx and similar tools that fingerprint a site before an attack.",
-      "pattern": "(?i)\\b(?:whatweb|wafw00f|amass|subfinder|naabu|rustscan|katana|httpx)\\b"
+      "pattern": "(?i)\\b(?:whatweb|wafw00f|amass|subfinder|naabu|rustscan|katana|httpx)\\b",
+      "technique": "T1595"
     },
     {
       "id": "scanner-port-scan-probe",
       "name": "Port scanner HTTP probe",
       "severity": "medium",
       "description": "Bare HTTP probes that port scanners send to find a web service, such as a request for a path that only a scanner asks for.",
-      "pattern": "(?i)^(?:nmap|masscan|zmap|naabu|rustscan)(?:/|\\s|$)"
+      "pattern": "(?i)^(?:nmap|masscan|zmap|naabu|rustscan)(?:/|\\s|$)",
+      "technique": "T1595"
     }
   ]
 }

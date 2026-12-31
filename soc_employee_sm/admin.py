@@ -2,6 +2,7 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
+from . import attack, requirements, rulebook, texts
 from .accounts import PERMISSIONS, ROLES, allowed
 from .live_settings import EDITABLE, apply_overrides, coerce
 from .requestinfo import client_ip
@@ -101,34 +102,208 @@ def rules():
         rules=ordered,
         disabled=disabled,
         hits=counts,
+        custom=set(rulebook.custom_ids(context().settings.rules_dir)),
     )
+
+
+@blueprint.route("/rules/edit")
+def rule_edit():
+    rule_id = request.args.get("rule_id") or ""
+    folder = context().settings.rules_dir
+    if rule_id:
+        rule = context().rules.get(rule_id)
+        if not rule:
+            abort(404)
+        if not rulebook.is_custom(folder, rule_id):
+            flash("That is a shipped rule. Duplicate it by creating a new rule with the same pattern, or disable it.")
+        values = {
+            "id": rule.id,
+            "name": rule.name,
+            "category": rule.category,
+            "severity": rule.severity,
+            "technique": rule.technique,
+            "targets": list(rule.targets),
+            "pattern": rule.pattern.pattern if rule.pattern else "",
+            "structural": rule.structural or "",
+            "decode": rule.decode,
+            "description": rule.description,
+        }
+        editing = rule_id
+    else:
+        values = {
+            "id": "",
+            "name": "",
+            "category": "probe",
+            "severity": "medium",
+            "technique": "",
+            "targets": ["path", "query", "body"],
+            "pattern": "",
+            "structural": "",
+            "decode": True,
+            "description": "",
+        }
+        editing = ""
+    return render_template(
+        "admin_rule_edit.html",
+        values=values,
+        editing=editing,
+        custom=rulebook.is_custom(folder, editing) if editing else True,
+        categories=rulebook.categories(),
+        severities=list(("low", "medium", "high", "critical")),
+        targets=rulebook.TARGETS,
+        techniques=sorted(attack.TECHNIQUES.items()),
+        structural=list(rulebook.STRUCTURAL_CHECKS),
+        sample={"method": "GET", "path": "/", "query": "", "body": "", "cookie": "", "user_agent": ""},
+    )
+
+
+@blueprint.route("/rules/save", methods=["POST"])
+def rule_save():
+    folder = context().settings.rules_dir
+    previous = request.form.get("previous_id") or ""
+    values = rulebook.clean(request.form)
+    if previous and not rulebook.is_custom(folder, previous):
+        flash("Shipped rules cannot be overwritten. Create a new rule instead.")
+        return redirect(url_for("admin.rule_edit", rule_id=previous))
+    errors = rulebook.validate(values, folder, previous or None)
+    if errors:
+        return render_template(
+            "admin_rule_edit.html",
+            values=values,
+            editing=previous,
+            custom=True,
+            errors=errors,
+            categories=rulebook.categories(),
+            severities=list(("low", "medium", "high", "critical")),
+            targets=rulebook.TARGETS,
+            techniques=sorted(attack.TECHNIQUES.items()),
+            structural=list(rulebook.STRUCTURAL_CHECKS),
+            sample={"method": "GET", "path": "/", "query": "", "body": "", "cookie": "", "user_agent": ""},
+        ), 400
+    rulebook.save(folder, values, previous or None)
+    from .rules import reload
+
+    reload(context())
+    context().audit.record(
+        session.get("username"),
+        "rule.update" if previous else "rule.create",
+        values["id"],
+        "severity=%s; category=%s; technique=%s; pattern=%s" % (values["severity"], values["category"], values["technique"] or "none", (values["pattern"] or values["structural"])[:200]),
+        client_ip(context().settings),
+    )
+    flash("Rule %s saved and live. Every request is checked against it from now on." % values["id"])
+    return redirect(url_for("admin.rules"))
+
+
+@blueprint.route("/rules/delete", methods=["POST"])
+def rule_delete():
+    rule_id = request.form.get("rule_id", "")
+    folder = context().settings.rules_dir
+    try:
+        rulebook.remove(folder, rule_id)
+    except ValueError as problem:
+        flash(str(problem))
+        return redirect(url_for("admin.rules"))
+    from .rules import reload
+
+    reload(context())
+    context().audit.record(session.get("username"), "rule.delete", rule_id, "custom rule file removed", client_ip(context().settings))
+    flash("Rule %s deleted." % rule_id)
+    return redirect(url_for("admin.rules"))
+
+
+@blueprint.route("/rules/preview", methods=["POST"])
+def rule_preview():
+    from .rules import build_one
+
+    values = rulebook.clean(request.form)
+    errors = [error for error in rulebook.validate(values, context().settings.rules_dir, values["id"]) if "already exists" not in error]
+    if errors:
+        return {"ok": False, "errors": errors}, 400
+    rule = build_one(rulebook.document(values))
+    sample = {
+        "method": request.form.get("sample_method", "GET"),
+        "path": request.form.get("sample_path", "/"),
+        "query": request.form.get("sample_query", ""),
+        "body": request.form.get("sample_body", ""),
+        "cookie": request.form.get("sample_cookie", ""),
+        "user_agent": request.form.get("sample_user_agent", ""),
+        "header": request.form.get("sample_header", ""),
+    }
+    outcome = rulebook.preview(rule, context().settings, sample)
+    outcome["ok"] = True
+    return outcome
 
 
 @blueprint.route("/settings", methods=["GET", "POST"])
 def settings():
+    from . import settings_registry
+
     error = None
+    saved = []
     if request.method == "POST":
+        changes = {}
         try:
-            for name in EDITABLE:
-                if name not in request.form:
+            for name, _label, kind, _choices, _help in settings_registry.fields():
+                if name not in request.form and kind != "bool":
                     continue
-                value = request.form.get(name)
-                if name in ("digest_enabled", "ai_enabled"):
-                    value = "true" if value == "1" else "false"
+                if kind == "secret":
+                    entered = request.form.get(name, "").strip()
+                    if entered:
+                        changes[name] = entered
+                    continue
+                if kind == "bool":
+                    changes[name] = "true" if request.form.get(name) == "1" else "false"
+                else:
+                    changes[name] = request.form.get(name, "")
+            for name, value in changes.items():
                 coerce(name, value)
-                context().store.set_setting(name, value, session.get("username"))
-            apply_overrides(context())
-            context().audit.record(session.get("username"), "settings.update", "settings", ",".join(sorted(EDITABLE)), client_ip(context().settings))
-            flash("Settings applied.")
         except (ValueError, TypeError) as problem:
-            error = str(problem)
+            error = "One of the values is not valid: %s" % problem
+        if not error:
+            try:
+                context().settings.update(**{name: coerce(name, value) for name, value in changes.items()})
+                for name, value in changes.items():
+                    context().store.set_setting(name, value, session.get("username"))
+                    saved.append(name)
+                apply_overrides(context())
+                context().audit.record(
+                    session.get("username"),
+                    "settings.update",
+                    "settings",
+                    ", ".join(sorted(saved)),
+                    client_ip(context().settings),
+                )
+                flash("%d settings saved and live. No restart needed." % len(saved))
+                return redirect(url_for("admin.settings"))
+            except (ValueError, TypeError) as problem:
+                error = str(problem)
     live = context().settings
     return render_template(
         "admin_settings.html",
-        values={name: getattr(live, name) for name in EDITABLE},
+        groups=settings_registry.groups(),
+        values={field[0]: getattr(live, field[0]) for field in settings_registry.fields()},
+        secrets={name for name, _label, kind, _choices, _help in settings_registry.fields() if kind == "secret"},
+        secret_set={name: bool(getattr(live, name, "")) for name, _label, kind, _choices, _help in settings_registry.fields() if kind == "secret"},
         overrides=context().store.settings_overrides(),
+        server_only=[
+            {"name": name, "label": attribute, "note": note, "value": _mask(getattr(live, attribute, ""), attribute)}
+            for name, attribute, note in settings_registry.SERVER_ONLY
+        ],
         error=error,
     )
+
+
+def _mask(value, name=""):
+    text = str(value or "")
+    if not text:
+        return "not set"
+    secret = any(word in name for word in ("secret", "token", "key", "password"))
+    if not secret:
+        return text
+    if len(text) <= 6:
+        return "set"
+    return text[:3] + "..." + text[-2:]
 
 
 @blueprint.route("/blocks", methods=["GET", "POST"])
@@ -234,6 +409,13 @@ def status():
         requests_seen=context().requests_seen,
         open_counts=context().store.open_incident_counts(24),
         logwatch=context().logwatch.state(),
+        packets=context().packets.state(),
+        requirements=requirements.checks(
+            capture_available=context().packets.state()["available"],
+            log_paths=context().logwatch.sources(),
+            windows_path=context().settings.windows_events_path if context().settings.windows_events_enabled else "",
+        ),
+        latest_event=context().store.latest_event_ts(),
         console=context().console_guard.state(),
         console_policy={
             "attempts": live.console_lock_attempts,

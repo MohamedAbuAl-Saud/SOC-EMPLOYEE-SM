@@ -26,6 +26,11 @@ SOC-EMPLOYEE-SM is a reverse proxy with a detection engine in front of it. Each 
 | `soc_employee_sm/wsgi.py` | Production entry point for gunicorn. |
 | `soc_employee_sm/console_guard.py` | Console lockout after wrong passwords and the 48-hour block for suspicious sources. |
 | `soc_employee_sm/alertpolicy.py` | Per-category and per-severity alert switches, shared by the console inbox and Telegram. |
+| `soc_employee_sm/attack.py` | The ATT&CK technique map, the tactic order and the summary used by the ATT&CK view. |
+| `soc_employee_sm/rulebook.py` | Validation, saving, previewing and deleting custom rules written by the rule editor. |
+| `soc_employee_sm/settings_registry.py` | Every setting the console can change, grouped, with its label and help text. |
+| `soc_employee_sm/packets.py` | Raw packet capture, HTTP reconstruction and the evidence kept on an event. |
+| `soc_employee_sm/sources.py` | Normalisers for Linux auth and syslog lines and Windows Event Log records. |
 | `soc_employee_sm/manage.py` | The maintenance command behind `soc-employee-sm`: password, console path, status, unblock. |
 | `soc_employee_sm/config.py` | Loads and validates `.env`. Every new setting is added here and in `.env.example`, and to the guided installer when it belongs in the wizard. |
 | `soc_employee_sm/live_settings.py` | Mutable wrapper so the admin console can change settings without a restart. |

@@ -1,0 +1,131 @@
+{# SOC-EMPLOYEE-SM #}
+{# © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR #}
+{% extends "base.html" %}
+{% block title %}{{ 'Edit rule' if editing else 'New rule' }} &middot; Admin{% endblock %}
+{% block nav %}
+<nav class="nav">
+  <a href="{{ prefix }}/">Overview</a>
+  <a href="{{ prefix }}/incidents">Incidents</a>
+  <a class="active" href="{{ prefix }}/admin/status">Admin</a>
+  <a href="{{ prefix }}/logout">Sign out</a>
+</nav>
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>{{ 'Edit rule ' + editing if editing else 'New detection rule' }}</h2>
+    <a class="link" href="{{ prefix }}/admin/rules">Back to the rule list</a>
+  </div>
+  {% if errors %}
+  <ul class="errors">
+    {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="{{ prefix }}/admin/rules/save">
+    <input type="hidden" name="previous_id" value="{{ editing }}">
+    <div class="grid two">
+      <div>
+        <label for="id">Rule id</label>
+        <input id="id" name="id" value="{{ values.id }}" placeholder="custom-secret-path" {{ 'readonly' if editing and not custom }}>
+        <p class="sub">Lowercase letters, digits and dashes. It is the id you will see in every incident.</p>
+
+        <label for="name">Name</label>
+        <input id="name" name="name" value="{{ values.name }}" placeholder="Request for a private path">
+
+        <label for="category">Category</label>
+        <select id="category" name="category">
+          {% for name in categories %}
+          <option value="{{ name }}" {{ 'selected' if values.category == name }}>{{ name }}</option>
+          {% endfor %}
+        </select>
+
+        <label for="severity">Severity</label>
+        <select id="severity" name="severity">
+          {% for name in severities %}
+          <option value="{{ name }}" {{ 'selected' if values.severity == name }}>{{ name }}</option>
+          {% endfor %}
+        </select>
+
+        <label for="technique">ATT&amp;CK technique</label>
+        <select id="technique" name="technique">
+          <option value="">Not mapped</option>
+          {% for code, info in techniques %}
+          <option value="{{ code }}" {{ 'selected' if values.technique == code }}>{{ code }} &middot; {{ info.name }} ({{ info.tactic }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Where to look</label>
+        {% for name in targets %}
+        <label class="inline"><input type="checkbox" name="targets" value="{{ name }}" {{ 'checked' if name in values.targets }}> {{ name.replace('_', ' ') }}</label>
+        {% endfor %}
+
+        <label for="pattern">Pattern</label>
+        <input id="pattern" name="pattern" value="{{ values.pattern }}" placeholder="(?i)/private-area">
+        <p class="sub">A regular expression, the same thing the shipped rules use. Leave it empty when you pick a structural check.</p>
+
+        <label for="structural">Structural check instead of a pattern</label>
+        <select id="structural" name="structural">
+          <option value="">none</option>
+          {% for name in structural %}
+          <option value="{{ name }}" {{ 'selected' if values.structural == name }}>{{ name.replace('_', ' ') }}</option>
+          {% endfor %}
+        </select>
+
+        <label class="inline"><input type="checkbox" name="decode" value="1" {{ 'checked' if values.decode }}> Decode encoded values before matching</label>
+
+        <label for="description">What it means</label>
+        <textarea id="description" name="description" rows="3">{{ values.description }}</textarea>
+      </div>
+    </div>
+    <button type="submit">Save the rule</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Test it before saving</h2><span class="sub">send a sample request through this rule only</span></div>
+  <div class="grid two">
+    <div>
+      <label for="sample_method">Method</label>
+      <input id="sample_method" name="sample_method" value="GET">
+      <label for="sample_path">Path</label>
+      <input id="sample_path" name="sample_path" value="/private-area">
+      <label for="sample_query">Query</label>
+      <input id="sample_query" name="sample_query" value="">
+    </div>
+    <div>
+      <label for="sample_body">Body</label>
+      <textarea id="sample_body" name="sample_body" rows="3"></textarea>
+      <label for="sample_user_agent">User agent</label>
+      <input id="sample_user_agent" name="sample_user_agent" value="Mozilla/5.0">
+    </div>
+  </div>
+  <button type="button" class="ghost" id="test-rule">Test the rule</button>
+  <p class="sub" id="preview-result"></p>
+</section>
+
+<script>
+document.getElementById('test-rule').addEventListener('click', function () {
+  var form = new FormData();
+  ['id', 'name', 'category', 'severity', 'technique', 'pattern', 'structural', 'description'].forEach(function (name) {
+    var field = document.getElementById(name);
+    if (field) { form.append(name, field.value); }
+  });
+  document.querySelectorAll('input[name=targets]:checked').forEach(function (box) { form.append('targets', box.value); });
+  form.append('decode', document.querySelector('input[name=decode]').checked ? '1' : '');
+  ['method', 'path', 'query', 'body', 'user_agent'].forEach(function (name) {
+    form.append('sample_' + name, document.getElementById('sample_' + name).value);
+  });
+  var out = document.getElementById('preview-result');
+  out.textContent = 'Testing...';
+  fetch('{{ prefix }}/admin/rules/preview', { method: 'POST', body: form })
+    .then(function (response) { return response.json(); })
+    .then(function (data) {
+      if (!data.ok) { out.textContent = (data.errors || ['The rule could not be tested.']).join(' '); return; }
+      if (!data.matched) { out.textContent = 'This rule would not match that request.'; return; }
+      out.textContent = 'It matches in ' + data.target + ': ' + data.snippet;
+    })
+    .catch(function () { out.textContent = 'The test did not run.'; });
+});
+</script>
+{% endblock %}

@@ -3,7 +3,7 @@
 # © 2026 Mohamed Abu Al-Saud Izzat. All rights reserved. @A_Y_TR
 set -euo pipefail
 
-APP_VERSION="1.0.1"
+APP_VERSION="1.1.0"
 PORT="${MONITOR_PORT:-8080}"
 DIR="${INSTALL_DIR:-/opt/soc-employee-sm}"
 UPSTREAM="${UPSTREAM_URL:-}"
@@ -112,8 +112,16 @@ if [ "$(id -u)" -ne 0 ]; then
   die "run this with sudo, it installs Docker and writes to $DIR"
 fi
 
-command -v apt-get >/dev/null 2>&1 || die "this installer supports Ubuntu and Debian only (apt-get not found)"
-command -v python3 >/dev/null 2>&1 || die "python3 is required; install it with: apt-get install -y python3"
+PKG=""
+for candidate in apt-get dnf yum zypper; do
+  if command -v "$candidate" >/dev/null 2>&1; then PKG="$candidate"; break; fi
+done
+[ -n "$PKG" ] || die "no supported package manager found (apt-get, dnf, yum or zypper). Install Docker yourself and re-run with --yes."
+command -v python3 >/dev/null 2>&1 || die "python3 is required; install Python 3.10 or newer with your package manager"
+python3 - <<'PYCHECK' || die "SOC-EMPLOYEE-SM needs Python 3.10 or newer"
+import sys
+raise SystemExit(0 if sys.version_info[:2] >= (3, 10) else 1)
+PYCHECK
 if [ ! -f docker-compose.yml ] || [ ! -f .env.example ]; then
   die "run install.sh from inside the unpacked soc-employee-sm folder"
 fi
@@ -122,12 +130,26 @@ fi
 HOST_NAME="${PRETTY_NAME:-unknown}"
 
 log "checking the host"
-note "system      : $HOST_NAME"
-note "memory      : $(free -m | awk '/Mem:/ {print $2" MB"}')"
-note "disk free   : $(df -h / | awk 'NR==2 {print $4}')"
+ARCH="$(uname -m)"
+MEM_MB="$(free -m | awk '/Mem:/ {print $2}')"
+DISK_KB="$(df -Pk / | awk 'NR==2 {print $4}')"
+DISK_MB=$((DISK_KB / 1024))
+note "system      : $HOST_NAME ($ARCH)"
+note "package mgr : $PKG"
+note "python      : $(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+note "memory      : ${MEM_MB} MB"
+note "disk free   : ${DISK_MB} MB"
 note "docker      : $(command -v docker >/dev/null 2>&1 && docker --version || echo 'not installed, will install')"
 note "install dir : $DIR"
 note "port        : $PORT"
+
+[ "$MEM_MB" -ge 512 ] || die "at least 512 MB of memory is required, 1024 MB is recommended (found ${MEM_MB} MB)"
+[ "$MEM_MB" -ge 1024 ] || warn "less than 1024 MB of memory; it will run, but Docker builds may be slow"
+[ "$DISK_MB" -ge 2048 ] || warn "less than 2048 MB of disk free; the image build needs about that much"
+case "$ARCH" in
+  x86_64|aarch64|arm64) ;;
+  *) warn "unsupported architecture $ARCH; the containers are built for x86_64 and arm64" ;;
+esac
 
 step "Step 1 of 6  Your site"
 note "The monitor sits in front of this site and forwards every request to it."
@@ -210,8 +232,32 @@ if [ -z "$ANALYST" ]; then
   ANALYST="$(yesno 'Enable the SOC analyst team?' 'Y')"
 fi
 if [ "$ANALYST" = "yes" ] && [ -z "$GEMINI_KEY" ] && [ "$ASSUME_YES" -eq 0 ]; then
-  note "Get a key at https://aistudio.google.com/apikey, or press Enter to add it later."
-  GEMINI_KEY="$(ask 'Gemini API key (Enter to skip)' '')"
+  step "The Gemini key (optional)"
+  note "What it is: a free API key from Google that lets the tool read an incident and explain it."
+  note "What it does here: after a rule fires, the analyst team asks Gemini for a plain-language"
+  note "summary of what the attacker was trying to do and the next step to take. Without a key"
+  note "everything else still works, and the console says the AI analysis is off."
+  note ""
+  note "Where to get it, one line at a time:"
+  note "  1. Open https://aistudio.google.com/apikey in a browser"
+  note "  2. Sign in with a Google account"
+  note "  3. Press Create API key"
+  note "  4. Choose or create a project when it asks"
+  note "  5. Copy the key it shows (it starts with AIza)"
+  note "  6. Paste it here and press Enter"
+  note ""
+  note "Press Enter with nothing to skip. You can add the key later in the console under Settings."
+  GEMINI_KEY="$(ask_secret 'Gemini API key (Enter to skip)' '')"
+  if [ -n "$GEMINI_KEY" ]; then
+    note "Checking the key with Google..."
+    GEMINI_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -H "x-goog-api-key: $GEMINI_KEY" "https://generativelanguage.googleapis.com/v1beta/models" || echo 000)"
+    case "$GEMINI_STATUS" in
+      200) note "The key works. AI analysis will be on." ;;
+      400|403) warn "Google rejected this key, so AI analysis stays off. You can add a working key later in the console."; GEMINI_KEY="" ;;
+      000) warn "Google could not be reached from this server, so the key was not checked. It is saved and will be used if it is valid." ;;
+      *) warn "Google answered $GEMINI_STATUS for this key. It is saved; if the analysis stays off, replace it in the console." ;;
+    esac
+  fi
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -226,16 +272,30 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 if ! command -v docker >/dev/null 2>&1; then
-  log "installing Docker"
-  apt-get update -qq
-  apt-get install -y -qq ca-certificates curl gnupg
-  install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod a+r /etc/apt/keyrings/docker.asc
-  . /etc/os-release
-  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' "$(dpkg --print-architecture)" "${VERSION_CODENAME:-jammy}" > /etc/apt/sources.list.d/docker.list
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  log "installing Docker with $PKG"
+  case "$PKG" in
+    apt-get)
+      apt-get update -qq
+      apt-get install -y -qq ca-certificates curl gnupg
+      install -m 0755 -d /etc/apt/keyrings
+      . /etc/os-release
+      DOCKER_OS="ubuntu"
+      [ "${ID:-ubuntu}" = "debian" ] && DOCKER_OS="debian"
+      curl -fsSL "https://download.docker.com/linux/$DOCKER_OS/gpg" -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' "$(dpkg --print-architecture)" "$DOCKER_OS" "${VERSION_CODENAME:-jammy}" > /etc/apt/sources.list.d/docker.list
+      apt-get update -qq
+      apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      ;;
+    dnf|yum)
+      "$PKG" install -y dnf-plugins-core curl
+      "$PKG" config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+      "$PKG" install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      ;;
+    zypper)
+      zypper --non-interactive install docker docker-compose curl
+      ;;
+  esac
   systemctl enable --now docker
 fi
 docker compose version >/dev/null 2>&1 || die "docker compose plugin is missing; install docker-compose-plugin"

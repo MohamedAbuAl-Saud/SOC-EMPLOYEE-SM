@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS events (
     url TEXT NOT NULL DEFAULT '',
     headers TEXT NOT NULL DEFAULT '',
     body TEXT NOT NULL DEFAULT '',
+    packet TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
     signature TEXT NOT NULL DEFAULT '',
     analysis TEXT NOT NULL DEFAULT '',
     incident_id INTEGER NOT NULL DEFAULT 0,
@@ -141,6 +143,8 @@ COLUMNS = (
     "url",
     "headers",
     "body",
+    "packet",
+    "source",
     "signature",
     "incident_id",
 )
@@ -165,6 +169,8 @@ class Store:
                 ("url", "TEXT NOT NULL DEFAULT ''"),
                 ("headers", "TEXT NOT NULL DEFAULT ''"),
                 ("body", "TEXT NOT NULL DEFAULT ''"),
+                ("packet", "TEXT NOT NULL DEFAULT ''"),
+                ("source", "TEXT NOT NULL DEFAULT ''"),
             ):
                 if name not in columns:
                     connection.execute("ALTER TABLE events ADD COLUMN %s %s" % (name, definition))
@@ -535,6 +541,11 @@ class Store:
                 "SELECT COUNT(*) FROM incidents WHERE ip = ? AND escalated = 1 AND updated_at >= datetime('now', ?)",
                 (ip, "-%d hours" % int(hours)),
             ).fetchone()[0]
+
+    def latest_event_ts(self):
+        with closing(self._connect()) as connection:
+            row = connection.execute("SELECT ts FROM events ORDER BY id DESC LIMIT 1").fetchone()
+            return row["ts"] if row else ""
 
     def log_offset(self, path):
         with closing(self._connect()) as connection:

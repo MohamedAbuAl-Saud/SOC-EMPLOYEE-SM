@@ -95,8 +95,16 @@ class Settings:
     auto_close_minutes: int = 60
     log_watch_enabled: bool = False
     log_sources: str = ""
+    log_format: str = "auto"
     log_watch_interval_seconds: int = 15
     log_max_lines_per_poll: int = 500
+    windows_events_enabled: bool = False
+    windows_events_path: str = ""
+    packet_capture_enabled: bool = False
+    packet_interface: str = ""
+    packet_filter: str = "tcp port 80 or tcp port 443"
+    packet_max_per_second: int = 200
+    packet_snaplen: int = 2048
     ip_blocking_enabled: bool = False
     ip_block_threshold: int = 3
     ip_block_minutes: int = 60
@@ -176,8 +184,16 @@ def load_settings(env_path=".env", env=None):
         ip_block_window_hours=_integer("IP_BLOCK_WINDOW_HOURS", Settings.ip_block_window_hours, environment, file_values),
         log_watch_enabled=_flag("LOG_WATCH_ENABLED", Settings.log_watch_enabled, environment, file_values),
         log_sources=_text("LOG_SOURCES", Settings.log_sources, environment, file_values),
+        log_format=_text("LOG_FORMAT", Settings.log_format, environment, file_values).strip().lower(),
         log_watch_interval_seconds=_integer("LOG_WATCH_INTERVAL_SECONDS", Settings.log_watch_interval_seconds, environment, file_values),
         log_max_lines_per_poll=_integer("LOG_MAX_LINES_PER_POLL", Settings.log_max_lines_per_poll, environment, file_values),
+        windows_events_enabled=_flag("WINDOWS_EVENTS_ENABLED", Settings.windows_events_enabled, environment, file_values),
+        windows_events_path=_text("WINDOWS_EVENTS_PATH", Settings.windows_events_path, environment, file_values),
+        packet_capture_enabled=_flag("PACKET_CAPTURE_ENABLED", Settings.packet_capture_enabled, environment, file_values),
+        packet_interface=_text("PACKET_INTERFACE", Settings.packet_interface, environment, file_values),
+        packet_filter=_text("PACKET_FILTER", Settings.packet_filter, environment, file_values),
+        packet_max_per_second=_integer("PACKET_MAX_PER_SECOND", Settings.packet_max_per_second, environment, file_values),
+        packet_snaplen=_integer("PACKET_SNAPLEN", Settings.packet_snaplen, environment, file_values),
         auto_close_minutes=_integer("AUTO_CLOSE_MINUTES", Settings.auto_close_minutes, environment, file_values),
         incident_window_minutes=_integer("INCIDENT_WINDOW_MINUTES", Settings.incident_window_minutes, environment, file_values),
         geoip_enabled=_flag("GEOIP_ENABLED", Settings.geoip_enabled, environment, file_values),
@@ -221,3 +237,9 @@ def validate_settings(settings):
         raise ValueError("CONSOLE_LOCK_ATTEMPTS must be at least 1")
     if settings.console_block_hours < 1:
         raise ValueError("CONSOLE_BLOCK_HOURS must be at least 1")
+    if settings.packet_capture_enabled and settings.packet_max_per_second < 1:
+        raise ValueError("PACKET_MAX_PER_SECOND must be at least 1")
+    if settings.log_format not in ("auto", "combined", "nginx", "apache", "caddy"):
+        raise ValueError("LOG_FORMAT must be auto, combined, nginx, apache or caddy")
+    if settings.windows_events_enabled and not settings.windows_events_path:
+        raise ValueError("WINDOWS_EVENTS_PATH must point at the exported Windows log")

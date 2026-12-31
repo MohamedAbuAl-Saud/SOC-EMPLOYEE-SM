@@ -39,6 +39,7 @@ def start_background(app):
     context.resolver.start()
     context.analysts.start()
     context.logwatch.start()
+    context.packets.start()
     context.digest.start()
     pruner = Housekeeper(context)
     pruner.start()
@@ -53,6 +54,7 @@ def stop_background(app):
     context.resolver.stop()
     context.analysts.stop()
     context.logwatch.stop()
+    context.packets.stop()
     context.digest.stop()
     pruner = app.extensions.get("soc_employee_sm_pruner")
     if pruner:

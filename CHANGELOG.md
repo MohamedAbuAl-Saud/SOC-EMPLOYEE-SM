@@ -2,6 +2,60 @@
 
 All notable changes to SOC-EMPLOYEE-SM. The version in `soc_employee_sm/version.py`, `pyproject.toml` and the Docker image tag move together.
 
+## 1.1.0 — 2026-12-31
+
+Four additions that turn alerting into a SOC workflow. Everything from 1.0.1 stays: the licence, the copyright line, no automatic deletion, password-only sign-in.
+
+**Raw packet capture**
+
+- Off by default. Reads frames from the interface, rebuilds HTTP requests out of TCP payloads, runs the same 69 rules over them and records the first bytes of the packet as evidence.
+- Needs root or `CAP_NET_RAW`, Linux only. When it cannot start the console says why and everything else keeps running.
+- A packet-level hit becomes an incident with its capture evidence attached, shown on the incident page.
+
+**Rule editor**
+
+- Create, edit, disable and delete detection rules from the console: id, name, category, severity, ATT&CK technique, where to look, a regular expression or a structural check, and a description.
+- Validation before saving, a preview against a sample request, writes `rules/custom-<id>.json` in the shipped format, reloads the engine live, and audits every change.
+- Shipped rules can be disabled, never overwritten or deleted.
+
+**MITRE ATT&CK**
+
+- All 69 shipped rules carry a technique, and log-derived incidents carry one too.
+- The incident page shows the technique, its name and its tactic; the PDF prints it on the cover and in the indicators; a new ATT&CK view groups incidents by tactic and by technique.
+
+**Host and Windows log sources**
+
+- Linux auth and syslog: failed logins, successful logins, sudo commands and service changes, each normalised into the same pipeline.
+- Windows Event Log: 4624, 4625, 4720, 4726, 4732 and 7045 read from a JSON-lines export, with the setup documented in `docs/windows-events.md`.
+- Each source has its own switch, and the status page shows which are live, which files are missing and why a source is off.
+
+**The console is the control centre**
+
+- A settings page now covers every tunable value: mode, thresholds, console lockout, address blocking, log sources, packet capture, analysis, reporting and service settings, each with the current value, help text and validation.
+- Changes apply immediately and are written to the audit log. Only the values the console needs to start (bind address, port, database path, rules path, session key, Telegram token and chat id, Gemini key, site key) stay in `.env`, and the page lists them with their state so the whole picture is visible without a terminal.
+- The status page gained a "What is running" table: web proxy, server logs, Windows events, packet capture, last event, alerts sent.
+
+**Terminal interface**
+
+- `soc-employee-sm console` opens a keyboard-driven interface over SSH with the same data as the web console: incidents with their technique and action keys, the event stream, the state of every source, and the settings list with in-place editing.
+- It reads and writes the same database and settings overrides, so a change made in one interface appears in the other and is audited the same way. `--once` prints a snapshot; without a TTY, or in a terminal that is too small, it prints that snapshot instead of failing. Standard library only.
+
+**Requirements and compatibility**
+
+- A requirements section in the README and in `docs/requirements.md`, with the minimum and the recommended figures, and the same facts shown in the console under System status.
+- The installer detects apt, dnf, yum or zypper, checks memory, disk, Python 3.10+ and the architecture, and stops with a plain message when something is missing.
+- Access logs: nginx, Apache, any combined format and Caddy's JSON log, chosen in the console; an unknown line is skipped, never fatal.
+- Documented support for x86_64 and arm64, systemd or Docker, Python 3.10 and newer, and any current browser including a phone.
+
+**Gemini key in the wizard**
+
+- A guided, skippable step that explains what the key is, links to Google AI Studio, lists the six steps to create one, and checks it with a real call before continuing.
+- The key is never printed back and is written only to `.env`. It can be added or replaced later from the console settings page, where it is stored masked.
+
+**Tests**
+
+- 367 tests, including 71 new ones for the features above.
+
 ## 1.0.1 — 2026-12-31
 
 The product is named SOC-EMPLOYEE-SM, and the console signs in with a password alone.

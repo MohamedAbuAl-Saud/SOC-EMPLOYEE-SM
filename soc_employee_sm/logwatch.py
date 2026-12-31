@@ -5,13 +5,13 @@ import threading
 import time
 from pathlib import Path
 
+from . import sources as source_parsers
 from .detector import Match
 from .events import attack_event, error_event
 from .payload import RequestParts, sanitize
 from .pipeline import record
 
 ACCESS = re.compile(r'^(?P<ip>\S+) \S+ \S+ \[(?P<ts>[^\]]+)\] "(?P<method>[A-Z]+) (?P<target>\S+)[^"]*" (?P<status>\d{3})')
-AUTH_FAILURE = re.compile(r"(?:Failed password|Invalid user|authentication failure).*?from (?P<ip>\d{1,3}(?:\.\d{1,3}){3})", re.IGNORECASE)
 ERROR_LINE = re.compile(r"\[(?:error|crit|alert|emerg)\].*?(?:\"(?P<request>[A-Z]+ [^\"]*)\")?", re.IGNORECASE)
 CLIENT_IN_ERROR = re.compile(r"client: (?P<ip>[0-9a-fA-F.:]+)")
 
@@ -25,6 +25,7 @@ class LogWatcher:
         self.processed = 0
         self.matched = 0
         self.errors = 0
+        self.skipped = 0
         self._thread = None
         self._stop = threading.Event()
 
@@ -35,6 +36,8 @@ class LogWatcher:
         created = []
         for path in self.sources():
             created.extend(self._read(path))
+        if getattr(self.settings, "windows_events_enabled", False) and self.settings.windows_events_path:
+            created.extend(self._read(self.settings.windows_events_path))
         return created
 
     def _read(self, path):
@@ -50,22 +53,29 @@ class LogWatcher:
             handle.seek(offset)
             lines = handle.readlines()[: self.settings.log_max_lines_per_poll]
             offset = handle.tell()
+        kind = source_parsers.source_for(path)
         for line in lines:
             self.processed += 1
-            created.extend(self._handle_line(path, line.rstrip("\n")))
+            created.extend(self._handle_line(path, line.rstrip("\n"), kind))
         self.store.set_log_offset(path, offset)
         return created
 
-    def _handle_line(self, path, line):
+    def _handle_line(self, path, line, kind="linux"):
         if not line.strip():
             return []
+        if kind != "windows" and source_parsers.looks_like_caddy(line) and getattr(self.settings, "log_format", "auto") in ("auto", "caddy"):
+            return self._handle_caddy(line)
+        if kind == "windows":
+            return self._handle_windows(line)
         match = ACCESS.match(line)
         if match:
             return self._handle_access(match)
-        if AUTH_FAILURE.search(line):
-            return self._handle_auth(line)
+        structured = self._handle_structured(line, "host-log")
+        if structured:
+            return structured
         if ERROR_LINE.search(line):
             return self._handle_error(line)
+        self.skipped += 1
         return []
 
     def _handle_access(self, match):
@@ -105,23 +115,6 @@ class LogWatcher:
             self.errors += 1
         return created
 
-    def _handle_auth(self, line):
-        found = AUTH_FAILURE.search(line)
-        ip = found.group("ip") if found else ""
-        event = error_event(
-            "auth-failure",
-            "Failed authentication on the host",
-            "high",
-            sanitize(line, self.settings.snippet_length),
-            method="SSH",
-            path="/auth",
-            status_code=0,
-            ip=ip,
-            signature="auth-failure|%s" % ip,
-        )
-        self.errors += 1
-        return [record(self._context(), _tag(event, "auth-log"))]
-
     def _handle_error(self, line):
         client = CLIENT_IN_ERROR.search(line)
         event = error_event(
@@ -137,6 +130,67 @@ class LogWatcher:
         )
         self.errors += 1
         return [record(self._context(), _tag(event, "error-log"))]
+
+    def _handle_caddy(self, line):
+        parsed = source_parsers.parse_caddy(line)
+        if not parsed:
+            self.skipped += 1
+            return []
+        parts = RequestParts(
+            method=parsed["method"],
+            path=parsed["path"],
+            query=parsed["query"],
+            body="",
+            cookie="",
+            user_agent=parsed["user_agent"],
+            header="",
+            content_length=0,
+            client_ip=parsed["ip"],
+        )
+        created = []
+        for hit in self.detector.inspect(parts):
+            created.append(record(self._context(), _tag(attack_event(hit, parts, "logged", status_code=parsed["status"]), "caddy-access")))
+            self.matched += 1
+        if parsed["status"] >= 500:
+            event = error_event("log-upstream-5xx", "Server log shows a 5xx response", "high", "%s %s answered %d according to the access log" % (parts.method, parts.path, parsed["status"]), method=parts.method, path=parts.path, status_code=parsed["status"], ip=parts.client_ip, signature="log-upstream-5xx|%d|%s" % (parsed["status"], parts.path))
+            created.append(record(self._context(), _tag(event, "caddy-access")))
+            self.errors += 1
+        return created
+
+    def _handle_windows(self, line):
+        parsed = source_parsers.parse_windows(line)
+        if not parsed:
+            return []
+        event = error_event(
+            parsed["rule_id"],
+            parsed["name"],
+            parsed["severity"],
+            parsed["detail"],
+            method="EVENT",
+            path="/windows-security",
+            status_code=parsed["event_id"],
+            ip=parsed["ip"],
+            signature="%s|%s|%s" % (parsed["rule_id"], parsed["user"], parsed["event_id"]),
+        )
+        self.matched += 1
+        return [record(self._context(), _tag(event, "windows-events"))]
+
+    def _handle_structured(self, line, kind):
+        parsed = source_parsers.parse_linux(line)
+        if not parsed:
+            return []
+        event = error_event(
+            parsed["rule_id"],
+            parsed["name"],
+            parsed["severity"],
+            parsed["detail"],
+            method="HOST",
+            path="/host-log",
+            ip=parsed["ip"],
+            signature="%s|%s" % (parsed["rule_id"], parsed["user"]),
+        )
+        self.matched += 1
+        return [record(self._context(), _tag(event, kind))]
 
     def _context(self):
         from .app import Context
@@ -169,13 +223,28 @@ class LogWatcher:
                 pass
             self._stop.wait(self.settings.log_watch_interval_seconds)
 
+    def refresh(self, settings):
+        self.settings = settings
+
     def state(self):
+        files = self.sources()
+        present = [path for path in files if Path(path).is_file()]
+        windows_on = bool(getattr(self.settings, "windows_events_enabled", False))
+        windows_path = getattr(self.settings, "windows_events_path", "")
         return {
             "enabled": self.settings.log_watch_enabled,
-            "sources": self.sources(),
+            "running": bool(self._thread and self._thread.is_alive()),
+            "sources": files,
+            "present": present,
+            "missing": [path for path in files if path not in present],
+            "windows_enabled": windows_on,
+            "windows_path": windows_path,
+            "windows_present": bool(windows_path and Path(windows_path).is_file()),
             "processed": self.processed,
             "matched": self.matched,
             "errors": self.errors,
+            "skipped": self.skipped,
+            "format": getattr(self.settings, "log_format", "auto"),
         }
 
 

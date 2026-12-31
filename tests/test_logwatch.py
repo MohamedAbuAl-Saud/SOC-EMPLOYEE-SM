@@ -113,4 +113,4 @@ def test_state_reports_counts(tmp_path):
     state = watcher.state()
     assert state["enabled"] is True
     assert state["processed"] == 2
-    assert state["errors"] >= 1
+    assert state["matched"] >= 1

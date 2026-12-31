@@ -9,6 +9,7 @@ from flask import Blueprint, Response, abort, current_app, g, jsonify, redirect,
 from . import report as pdf_report
 from . import texts
 from .accounts import allowed
+from . import attack
 from .detector import Match
 from .events import attack_event, error_event
 from .payload import RequestParts, flatten_headers, sanitize
@@ -231,6 +232,31 @@ def index():
     )
 
 
+@blueprint.route("/techniques")
+def techniques():
+    settings = context().settings
+    hours = _as_int(request.args.get("hours"), 168, 1, 8760)
+    rows, total = context().store.incidents(state="all", hours=hours, limit=500)
+    enriched = []
+    for row in rows:
+        rule = context().rules.get(row["rule_id"])
+        item = dict(row)
+        item["technique"] = _technique(context(), row)
+        enriched.append(item)
+    summary = attack.summary(enriched)
+    return render_template(
+        "techniques.html",
+        prefix=settings.dashboard_path,
+        summary=summary,
+        hours=hours,
+        total=total,
+        incidents=[_with_technique(_decorate(row)) for row in rows[:40]],
+        labels=texts,
+        user=current_user(),
+        is_owner=current_role() == "owner",
+    )
+
+
 @blueprint.route("/incidents")
 def incidents():
     settings = context().settings
@@ -293,6 +319,7 @@ def incident(incident_id):
         related_total=len(related),
         action_label="blocked" if any(event["action"] == "blocked" for event in events) else "logged and forwarded",
         rule=context().rules.get(row["rule_id"]),
+        technique=attack.describe(_technique(context(), row)),
         prefix=context().settings.dashboard_path,
         incident=_decorate(row),
         events=events,
@@ -333,7 +360,7 @@ def incident_report(incident_id):
     related = context().store.events_for_ip(row["ip"], hours=168, limit=200) if row["ip"] else []
     block = context().store.active_block(row["ip"]) if row["ip"] else None
     summary = {"total": len(related), "rules": len({item["rule_id"] for item in related})}
-    payload = pdf_report.build(row, events, context().store.findings(incident_id), analysis, address_block=block, related=summary)
+    payload = pdf_report.build(row, events, context().store.findings(incident_id), analysis, address_block=block, related=summary, technique=attack.describe(_technique(context(), row)))
     context().audit.record(current_user(), "incident.export", "#%d" % incident_id, "pdf", client_ip(context().settings))
     return Response(
         payload,
@@ -413,6 +440,21 @@ def health():
             "incidents_open": context().store.open_incident_counts(1),
         }
     )
+
+
+def _with_technique(row):
+    info = attack.describe(row.get("technique", ""))
+    row["technique_id"] = info["id"] or "-"
+    row["technique_name"] = info["name"]
+    row["technique_tactic"] = info["tactic"]
+    return row
+
+
+def _technique(context, row):
+    rule = context.rules.get(row["rule_id"])
+    if rule is not None and rule.technique:
+        return rule.technique
+    return attack.technique_for(row["rule_id"], row.get("category", ""))
 
 
 def _decorate(incident):

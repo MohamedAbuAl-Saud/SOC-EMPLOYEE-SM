@@ -25,6 +25,9 @@ class Detector:
     def set_disabled(self, rule_ids):
         self.disabled = set(rule_ids)
 
+    def set_rules(self, rules):
+        self.rules = rules
+
     def active_rules(self):
         return [rule for rule in self.rules if rule.id not in self.disabled]
 

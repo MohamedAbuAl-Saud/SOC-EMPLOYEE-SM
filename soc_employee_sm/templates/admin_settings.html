@@ -12,33 +12,60 @@
 {% endblock %}
 {% block content %}
 <section class="panel">
-  <div class="panel-head"><h2>Settings</h2><span class="sub">changes are saved and applied without a restart</span></div>
+  <div class="panel-head">
+    <h2>Settings</h2>
+    <span class="sub">everything here is saved, applied and written to the audit log without a restart</span>
+  </div>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <form method="post" class="settingsform">
-    <label>Mode
-      <select name="mode">
-        <option value="alert" {{ 'selected' if values.mode == 'alert' }}>alert</option>
-        <option value="block" {{ 'selected' if values.mode == 'block' }}>block</option>
-      </select>
-    </label>
-    <label>Alert from severity
-      <select name="alert_min_severity">
-        {% for severity in ['low', 'medium', 'high', 'critical'] %}
-        <option value="{{ severity }}" {{ 'selected' if values.alert_min_severity == severity }}>{{ severity }}</option>
+  <form method="post">
+    {% for group in groups %}
+    <section class="settingsgroup">
+      <h3>{{ group.title }}</h3>
+      <p class="sub">{{ group.note }}</p>
+      <div class="settingsgrid">
+        {% for name, label, kind, choices, help in group.fields %}
+        <div class="settingfield">
+          <label for="{{ name }}">{{ label }}</label>
+          {% if kind == 'bool' %}
+          <label class="inline"><input id="{{ name }}" type="checkbox" name="{{ name }}" value="1" {{ 'checked' if values[name] }}> {{ 'on' if values[name] else 'off' }}</label>
+          {% elif kind == 'choice' %}
+          <select id="{{ name }}" name="{{ name }}">
+            {% for choice in choices %}
+            <option value="{{ choice }}" {{ 'selected' if values[name] == choice }}>{{ choice }}</option>
+            {% endfor %}
+          </select>
+          {% elif kind == 'secret' %}
+          <input id="{{ name }}" name="{{ name }}" type="password" autocomplete="off" placeholder="{{ 'saved, leave blank to keep it' if secret_set[name] else 'not set' }}">
+          {% elif kind == 'int' %}
+          <input id="{{ name }}" name="{{ name }}" type="number" value="{{ values[name] }}">
+          {% elif kind == 'float' %}
+          <input id="{{ name }}" name="{{ name }}" type="number" step="0.1" value="{{ values[name] }}">
+          {% else %}
+          <input id="{{ name }}" name="{{ name }}" value="{{ values[name] }}">
+          {% endif %}
+          <p class="sub">{{ help }}{% if name in overrides %} &middot; changed from .env{% endif %}</p>
+        </div>
         {% endfor %}
-      </select>
-    </label>
-    <label>Alert cooldown (seconds)<input name="rule_cooldown_seconds" type="number" min="0" value="{{ values.rule_cooldown_seconds }}"></label>
-    <label>Incident window (minutes)<input name="incident_window_minutes" type="number" min="1" value="{{ values.incident_window_minutes }}"></label>
-    <label>Brute force threshold<input name="brute_force_threshold" type="number" min="1" value="{{ values.brute_force_threshold }}"></label>
-    <label>Flood threshold<input name="flood_threshold" type="number" min="1" value="{{ values.flood_threshold }}"></label>
-    <label>404 burst threshold<input name="notfound_threshold" type="number" min="1" value="{{ values.notfound_threshold }}"></label>
-    <label>Retention (days)<input name="event_retention_days" type="number" min="1" value="{{ values.event_retention_days }}"></label>
-    <label>Digest time<input name="digest_time" value="{{ values.digest_time }}" placeholder="08:00"></label>
-    <label class="check"><input type="checkbox" name="digest_enabled" value="1" {{ 'checked' if values.digest_enabled }}> daily digest</label>
-    <label class="check"><input type="checkbox" name="ai_enabled" value="1" {{ 'checked' if values.ai_enabled }}> AI analysis</label>
-    <button type="submit">Save settings</button>
+      </div>
+    </section>
+    {% endfor %}
+    <button type="submit">Save every setting</button>
   </form>
-  <p class="sub">Stored overrides: {% if overrides %}{% for key, value in overrides.items() %}{{ key }}={{ value }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none, everything comes from .env{% endif %}</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Set on the server</h2><span class="sub">these stay in .env because the console needs them to start</span></div>
+  <table class="table">
+    <thead><tr><th>Setting</th><th>Value</th><th>Why it stays on the server</th></tr></thead>
+    <tbody>
+      {% for row in server_only %}
+      <tr>
+        <td class="mono">{{ row.name }}</td>
+        <td class="mono">{{ row.value }}</td>
+        <td>{{ row.note }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 </section>
 {% endblock %}
