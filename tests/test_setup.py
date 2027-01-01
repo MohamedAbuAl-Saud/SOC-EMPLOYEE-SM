@@ -39,9 +39,7 @@ def scripted(answers, passwords=(), port_is_default=True):
 def full_answers():
     return [
         "https://site.example",
-        TOKEN,
         CHAT,
-        KEY,
         "/soc-console",
         "20",
         "60",
@@ -49,6 +47,10 @@ def full_answers():
         "30",
         "Africa/Cairo",
     ]
+
+
+def full_passwords(admin="admin-password-12345"):
+    return [TOKEN, KEY, "console-password-1", admin]
 
 
 def test_needs_setup_until_the_file_has_a_site_and_a_port(tmp_path):
@@ -62,7 +64,7 @@ def test_needs_setup_until_the_file_has_a_site_and_a_port(tmp_path):
 
 def test_the_wizard_saves_the_typed_values_and_generates_nothing_secret(tmp_path):
     env = tmp_path / ".env"
-    ask, ask_password, confirm = scripted(full_answers(), ["console-password-1", "admin-password-12345"])
+    ask, ask_password, confirm = scripted(full_answers(), full_passwords())
     setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
     values = setup.read_env(env)
     assert values["UPSTREAM_URL"] == "https://site.example"
@@ -85,15 +87,15 @@ def test_the_wizard_saves_the_typed_values_and_generates_nothing_secret(tmp_path
 def test_a_wrong_answer_is_refused_and_asked_again(tmp_path):
     env = tmp_path / ".env"
     answers = ["not-a-url"] + full_answers()
-    ask, ask_password, confirm = scripted(answers, ["console-password-1", "admin-password-12345"])
+    ask, ask_password, confirm = scripted(answers, full_passwords())
     setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
     assert setup.read_env(env)["UPSTREAM_URL"] == "https://site.example"
 
 
 def test_the_port_question_can_take_another_port(tmp_path):
     env = tmp_path / ".env"
-    answers = ["https://site.example", "9090", TOKEN, CHAT, KEY, "/soc-console", "20", "60", "", "30", "Africa/Cairo"]
-    ask, ask_password, confirm = scripted(answers, ["console-password-1", "admin-password-12345"], port_is_default=False)
+    answers = ["https://site.example", "9090", CHAT, "/soc-console", "20", "60", "", "30", "Africa/Cairo"]
+    ask, ask_password, confirm = scripted(answers, full_passwords(), port_is_default=False)
     setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
     assert setup.read_env(env)["LISTEN_PORT"] == "9090"
 
@@ -101,7 +103,7 @@ def test_the_port_question_can_take_another_port(tmp_path):
 def test_the_wizard_keeps_what_is_already_in_the_file(tmp_path):
     env = tmp_path / ".env"
     env.write_text("UPSTREAM_URL=https://old.example\nLISTEN_PORT=8080\nADMIN_PASSWORD=admin-password-12345\n", encoding="utf-8")
-    ask, ask_password, confirm = scripted(full_answers(), ["console-password-1", ""])
+    ask, ask_password, confirm = scripted(full_answers(), [TOKEN, KEY, "console-password-1", ""])
     setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
     assert setup.read_env(env)["ADMIN_PASSWORD"] == "admin-password-12345"
 
@@ -158,6 +160,47 @@ def test_the_internal_keys_are_generated_but_never_the_admin_password(tmp_path):
     assert "SITE_KEY" in generated
     assert "ADMIN_PASSWORD" not in generated
     assert "ADMIN_PASSWORD" not in setup.read_env(env)
+
+def test_the_token_and_the_key_are_typed_without_echo(tmp_path):
+    env = tmp_path / ".env"
+    hidden = []
+    answers = list(full_answers())
+    passwords = list(full_passwords())
+
+    def ask(question, default):
+        return answers.pop(0)
+
+    def ask_password(question, current):
+        hidden.append(question)
+        return passwords.pop(0)
+
+    def confirm(question, default):
+        return True
+
+    setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
+    values = setup.read_env(env)
+    assert values["TELEGRAM_BOT_TOKEN"] == TOKEN
+    assert values["GEMINI_API_KEY"] == KEY
+    assert any("bot token" in question for question in hidden)
+    assert any("Gemini" in question for question in hidden)
+
+
+def test_enter_generates_the_admin_password_and_shows_it_once(tmp_path):
+    env = tmp_path / ".env"
+    lines = []
+    ask, ask_password, confirm = scripted(full_answers(), full_passwords(admin=""))
+    setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lines.append)
+    value = setup.read_env(env)["ADMIN_PASSWORD"]
+    assert len(value) >= 12
+    assert " " not in value
+    assert any(value in line for line in lines)
+
+
+def test_a_short_admin_password_is_refused_and_asked_again(tmp_path):
+    env = tmp_path / ".env"
+    ask, ask_password, confirm = scripted(full_answers(), [TOKEN, KEY, "console-password-1", "short", "admin-password-12345"])
+    setup.run_wizard(str(env), ask=ask, ask_password=ask_password, confirm=confirm, out=lambda line: None)
+    assert setup.read_env(env)["ADMIN_PASSWORD"] == "admin-password-12345"
 
 
 def test_writing_a_value_keeps_the_rest_of_the_file(tmp_path):
