@@ -37,7 +37,7 @@ WIZARD = (
     ("upstream_url", "UPSTREAM_URL", "Site to protect, the address the monitor forwards to", "text", "http://127.0.0.1:9000"),
     ("port", "LISTEN_PORT", "Port the monitor listens on", "int", "8080"),
     ("telegram_bot_token", "TELEGRAM_BOT_TOKEN", "Telegram bot token from @BotFather", "secret", ""),
-    ("telegram_chat_id", "TELEGRAM_CHAT_ID", "Telegram chat id for the alerts", "secret", ""),
+    ("telegram_chat_id", "TELEGRAM_CHAT_ID", "Telegram chat id for the alerts", "text", ""),
     ("gemini_api_key", "GEMINI_API_KEY", "Gemini API key from aistudio.google.com/apikey", "secret", ""),
     ("dashboard_path", "DASHBOARD_PATH", "Console path, the address you open the dashboard at", "text", ""),
     ("dashboard_password", "DASHBOARD_PASSWORD", "Console sign-in password", "password", ""),
@@ -254,6 +254,7 @@ def run_wizard(path, ask=None, ask_password=None, confirm=None, out=None):
     out = out or _say
     values = read_env(path)
     answers = {}
+    admin_generated = False
     out("")
     out("SOC-EMPLOYEE-SM first run")
     out("Enter keeps the value in brackets. What you type for a token, a key or a password is not printed.")
@@ -261,6 +262,9 @@ def run_wizard(path, ask=None, ask_password=None, confirm=None, out=None):
     for attribute, env_name, question, kind, fallback in WIZARD:
         if env_name == "LISTEN_PORT":
             answers[env_name] = _port(values, ask, confirm, out)
+            continue
+        if env_name == "ADMIN_PASSWORD":
+            answers[env_name], admin_generated = _admin_password(values, ask_password, out)
             continue
         current = values.get(env_name, "")
         if fallback is None:
@@ -272,7 +276,7 @@ def run_wizard(path, ask=None, ask_password=None, confirm=None, out=None):
     answers["SETTINGS_VERSION"] = values.get("SETTINGS_VERSION", "1")
     write_values(path, answers)
     ensure_secrets(path)
-    _summary(path, answers, out)
+    _summary(path, answers, out, admin_generated)
     return answers
 
 
@@ -290,9 +294,25 @@ def _port(values, ask, confirm, out):
     raise SystemExit("Setup stopped: the port was not accepted.")
 
 
+def _admin_password(values, ask_password, out):
+    current = values.get("ADMIN_PASSWORD", "")
+    for _attempt in range(6):
+        typed = ask_password("Admin password for the admin section, Enter generates one", current)
+        if not typed:
+            if current:
+                return current, False
+            out("  A password was generated for you. It is shown once at the end and saved in .env.")
+            return secrets.token_urlsafe(18), True
+        try:
+            return check("admin_password", typed), False
+        except ValueError as problem:
+            out("  %s" % problem)
+    raise SystemExit("Setup stopped: the admin password was not accepted.")
+
+
 def _collect(attribute, env_name, question, default, kind, ask, ask_password, out, current):
     for _attempt in range(6):
-        if kind == "password":
+        if kind in ("password", "secret"):
             typed = ask_password(question, current)
             answer = typed or default
         else:
@@ -309,12 +329,13 @@ def _collect(attribute, env_name, question, default, kind, ask, ask_password, ou
     raise SystemExit("Setup stopped: %s was not accepted." % settings_registry.labels().get(attribute, attribute))
 
 
-def _summary(path, answers, out):
+def _summary(path, answers, out, admin_generated=False):
     out("")
     out("Saved to %s" % path)
     out("")
     out("  Site to protect : %s" % answers["UPSTREAM_URL"])
     out("  Console         : http://127.0.0.1:%s%s" % (answers["LISTEN_PORT"], answers["DASHBOARD_PATH"]))
+    out("  Admin section   : %s" % ("a generated password, shown once below" if admin_generated else "the password you typed"))
     out("  Alerts          : Telegram on")
     out("  AI analysis     : on, the key writes the explanation on every alert")
     out("  Alert ceiling   : %s per hour, %s seconds cooldown per rule" % (answers["ALERT_MAX_PER_HOUR"], answers["RULE_COOLDOWN_SECONDS"]))
@@ -322,6 +343,10 @@ def _summary(path, answers, out):
     out("  Keeping events  : %s" % ("everything" if answers["LOG_RETENTION_DAYS"] == "0" else "%s days" % answers["LOG_RETENTION_DAYS"]))
     out("  Timezone        : %s" % (answers["TIMEZONE"] or "the server clock"))
     out("")
+    if admin_generated:
+        out("Admin password, generated now and shown once: %s" % answers["ADMIN_PASSWORD"])
+        out("It is in %s as ADMIN_PASSWORD, so the file keeps it." % path)
+        out("")
     out("The console password and the admin password are in %s with mode 600." % path)
     out("Change any of this later in the file, with soc-employee-sm settings, or in the admin page.")
     out("Start the monitor with: python3 run.py")
