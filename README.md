@@ -1,7 +1,7 @@
 # SOC-EMPLOYEE-SM
 
 **A drop-in SOC analyst for one website: rule-based attack detection, incidents, Telegram alerts, AI explanations and a dashboard.**
-Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.1.1 · Proprietary, all rights reserved
+Author: **Mohamed Abu Al-Saud Izzat** · Contact: [@A_Y_TR](https://t.me/A_Y_TR) · Version 1.1.2 · Proprietary, all rights reserved
 
 ![Dashboard](docs/screenshots/06-overview.png)
 
@@ -166,7 +166,7 @@ The installer writes `soc-employee-sm.service` and enables it: the monitor start
 
 ## First run: the setup questions
 
-Without the installer, start it with `python3 run.py`. With no `.env` yet, it asks. Four answers are typed and the rest is Enter:
+Without the installer, start it with `python3 run.py`. With no `.env` yet, it asks. The site, the bot token, the chat id, the Gemini key, the console path and the console password are typed; the admin password can be Enter for a generated one; the rest is Enter:
 
 ```
 SOC-EMPLOYEE-SM first run
@@ -179,7 +179,7 @@ Enter keeps the value in brackets. What you type for a token, a key or a passwor
   Gemini API key from aistudio.google.com/apikey: AIza...
   Console path, the address you open the dashboard at: /my-console
   Console sign-in password:
-  Admin password, asked for again before the admin section opens:
+  Admin password for the admin section, Enter generates one:
   Most alerts sent in any one hour [20]:
   Seconds one rule stays quiet after it alerts [60]:
   Addresses to leave alone, comma separated, Enter for none []:
@@ -187,11 +187,11 @@ Enter keeps the value in brackets. What you type for a token, a key or a passwor
   Timezone [Africa/Cairo]:
 ```
 
-Every answer is checked before anything is written. The site address must be a full `http://` or `https://` URL, the port must be 1 to 65535, the bot token must look like a token from @BotFather, the chat id must be a number or `@channel`, the Gemini key must start with `AIza`, the console path cannot be a reserved word such as `/admin`, and the admin password must be at least 12 characters. A wrong answer is explained and asked again; nothing is written until all of them pass. Tokens, keys and passwords are typed without echo and are never printed back.
+Every answer is checked before anything is written. The site address must be a full `http://` or `https://` URL, the port must be 1 to 65535, the bot token must look like a token from @BotFather, the chat id must be a number or `@channel`, the Gemini key must start with `AIza`, the console path cannot be a reserved word such as `/admin`, and the admin password must be at least 12 characters. A wrong answer is explained and asked again; nothing is written until all of them pass. Tokens, keys and passwords are read without echo, so nothing typed at those questions is shown on screen or printed back. Press Enter at the admin password question and one is generated for you: 24 characters, shown once at the end of the setup and stored in `.env` as `ADMIN_PASSWORD`.
 
 The port is the only yes/no question. Answer `n` and it asks which port to use, and the monitor and the site are both served on that port.
 
-The file is written with mode 600. Only the two internal keys (`SECRET_KEY` for session signing, `SITE_KEY` for the browser report endpoint) are generated; nothing you were asked for is generated, so you know every value that matters.
+The file is written with mode 600. Only the two internal keys (`SECRET_KEY` for session signing, `SITE_KEY` for the browser report endpoint) are generated on their own; the admin password is generated only when you leave that question empty, and it is printed once so you have it. Every other value you were asked for is the one you typed.
 
 The setup runs again whenever `.env` has no `UPSTREAM_URL` or no `LISTEN_PORT`, and on demand with `soc-employee-sm setup`. Existing answers become the defaults, so Enter keeps them.
 
@@ -209,7 +209,7 @@ The connection values are one value in three places. The admin page writes `.env
 
 ### The admin section has its own password
 
-Signing in to the console is not enough to change settings. `/admin` asks for `ADMIN_PASSWORD` from `.env` before it opens, five wrong entries end the session, and every attempt lands in the audit log. It can be changed from the admin page, from `soc-employee-sm settings ADMIN_PASSWORD=...`, or in the file.
+Signing in to the console is not enough to change settings. `/admin` asks for `ADMIN_PASSWORD` from `.env` before it opens, five wrong entries end the session, and every attempt lands in the audit log. The setup generates that password for you unless you type one, so a new installation is never left with the admin section open. It can be changed from the admin page, from `soc-employee-sm settings ADMIN_PASSWORD=...`, or in the file.
 
 Secrets are masked wherever they are shown, in the terminal and in the browser: the bot token, the Gemini key and the admin password show their first four characters and stars for the rest.
 
@@ -547,7 +547,7 @@ All editable values live in one `.env`; `.env.example` is the complete, commente
 | `BLOCK_MIN_SEVERITY` | `high` | what `block` mode stops |
 | `LISTEN_PORT` | `8080` | the port the monitor listens on, and the site is served on it |
 | `DASHBOARD_PATH` | `/_monitor` | the private console address; the setup asks for your own |
-| `DASHBOARD_PASSWORD`, `ADMIN_PASSWORD` | set at setup | console sign-in, then the admin section password |
+| `DASHBOARD_PASSWORD`, `ADMIN_PASSWORD` | set at setup, the admin one generated if you press Enter | console sign-in, then the admin section password |
 | `SECRET_KEY`, `SITE_KEY` | generated | session signing, browser report endpoint |
 | `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | set at setup | alert delivery |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | set at setup, `gemini-3.5-flash-lite` | the AI explanation on every alert and incident |
@@ -584,7 +584,7 @@ The monitor sits in front of your site, so the engine itself has to survive host
 pip install pytest && python -m pytest
 ```
 
-436 tests, grouped by what they protect:
+439 tests, grouped by what they protect:
 
 | Group | Tests |
 | --- | --- |
@@ -620,7 +620,7 @@ pip install pytest && python -m pytest
 | Security of the engine: regex safety, request guards, CSRF, address trust, cookie | 27 |
 | Demo and example hygiene: no real website as an upstream | 3 |
 | Terminal interface: views, rendering, snapshot mode | 8 |
-| First-run setup: every value checked, .env written, nothing generated that was asked for | 15 |
+| First-run setup: every value checked, secrets typed without echo, .env written, the admin password generated on Enter | 18 |
 | Admin password gate, masked secrets, .env writes from the page, exempt addresses, alert ceiling, retention | 24 |
 
 ---
@@ -653,7 +653,7 @@ soc-employee-sm/
 │   └── preview.py        print the exact Telegram text for a stored event
 ├── rules/                seven documented rule files
 ├── client/soc-watch.js   browser error reporter for app-level errors
-├── tests/                436 tests
+├── tests/                439 tests
 ├── install.sh            the guided installer
 ├── soc-employee-sm        the maintenance command
 ├── samples/              demo site, attack and benign traffic, benchmark

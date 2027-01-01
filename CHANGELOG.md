@@ -2,6 +2,15 @@
 
 All notable changes to SOC-EMPLOYEE-SM. The version in `soc_employee_sm/version.py`, `pyproject.toml` and the Docker image tag move together.
 
+## 1.1.2 — 2027-01-01
+
+The setup stops echoing secrets, and the admin password is generated unless you type one.
+
+- A bot token, a Gemini key and a password are now read through `getpass` at the setup questions, so nothing typed at them appears on screen. Until now the token and the key were typed in clear text, even though the summary said they were not printed.
+- Press Enter at the admin password question and the setup generates a 24-character password, writes it to `.env` as `ADMIN_PASSWORD` and prints it once at the end, so a new installation never ends with the admin section open. A typed password is still checked for 12 characters, and re-running the setup with an existing one keeps it.
+- The Telegram chat id is asked as ordinary text: it is an identifier, not a secret, so you can see what you typed.
+- Three tests added for the echo, the generated password and a short one. 439 in total.
+
 ## 1.1.1 — 2026-12-31
 
 Setup, and one place to change every value afterwards.
